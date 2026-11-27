@@ -8,6 +8,9 @@ const files = new Map(readdirSync(root, { withFileTypes: true })
   .filter((item) => item.isFile() && item.name.endsWith('.md'))
   .map(({ name }) => [name, readFileSync(new URL(name, root), 'utf8')]));
 const errors = [];
+for (const file of support) {
+  if (!files.has(file)) errors.push(`${file}: required at the repository root`);
+}
 
 function markdownLines(source) {
   let fence;
@@ -110,6 +113,8 @@ for (const [index, line] of navigation.split(/\r?\n/).entries()) {
 }
 if (!groupPages) errors.push('documentation.md: the last group is empty');
 if (!hasChangelog) errors.push('documentation.md: missing the published changelog');
+if (!listed.has('introduction.md')) errors.push('documentation.md: missing the introduction');
+if (files.has('changelog.md')) errors.push('changelog.md: the package owns the changelog');
 for (const file of files.keys()) {
   if (!support.has(file) && !listed.has(file)) errors.push(`${file}: missing from documentation.md`);
 }
