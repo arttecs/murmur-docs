@@ -32,11 +32,13 @@ function anchors(source) {
     const atx = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
     const heading = atx?.[1] ?? (/^ {0,3}(?:=+|-+)\s*$/.test(line) ? lines[index - 1]?.trim() : undefined);
     if (!heading) continue;
-    const base = heading.toLowerCase()
-      .replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
-      .replace(/<[^>]*>/g, '')
-      .replace(/\*\*|__|~~|(?<!\w)_(?=\S)|(?<=\S)_(?!\w)/g, '')
-      .replace(/[^\p{L}\p{M}\p{N}\p{Nl}_ -]/gu, '')
+    const plain = heading.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1');
+    const base = plain.split(/(\x60+.+?\x60+)/g)
+      .map((part, position) => position % 2 ? part.replace(/^\x60+|\x60+$/g, '') : part
+        .replace(/<[^>]*>/g, '')
+        .replace(/\*\*|__|~~|(?<!\w)_(?=\S)|(?<=\S)_(?!\w)/g, ''))
+      .join('').toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '')
       .replaceAll(' ', '-');
     let id = base;
     for (let suffix = 1; used.has(id); suffix++) id = `${base}-${suffix}`;
@@ -50,9 +52,10 @@ const headings = new Map([...files].map(([file, source]) => [file, anchors(sourc
 function checkTarget(file, line, destination) {
   if (/^(?:[a-z][\w+.-]*:|\/)/i.test(destination)) return;
   try {
-    const url = new URL(destination, `https://docs.invalid/${file}`);
-    const target = posix.normalize(decodeURIComponent(url.pathname.slice(1)));
-    const fragment = decodeURIComponent(url.hash.slice(1));
+    const path = destination.split(/[?#]/, 1)[0];
+    const target = path ? posix.normalize(decodeURIComponent(path)) : file;
+    const hash = destination.indexOf('#');
+    const fragment = hash === -1 ? '' : decodeURIComponent(destination.slice(hash + 1));
     if (!headings.has(target) || (fragment && !headings.get(target).has(fragment))) {
       errors.push(`${file}:${line}: unresolved Markdown link ${destination}`);
     }
