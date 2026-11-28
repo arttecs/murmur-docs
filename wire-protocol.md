@@ -44,7 +44,7 @@ Only `topics` is required. It must be a nonempty array. The optional `tokens` an
 | 200 | The server accepted the request and opened an SSE response. `murmur.attached` confirms that the initial tail sample and any replay have finished. |
 | 400 | The topic list is missing, malformed, or over its entry limit, the connection ID is malformed, the token list is invalid, or `fresh` contains an invalid or unsubscribed topic. |
 | 401 | The authorizer rejected a credential, for example because a required token is missing or a supplied token is malformed, expired, or has an invalid signature. |
-| 403 | The `Origin` header is disallowed, (`origin_not_allowed`), or the granted topics fail to cover at least one requested private topic. |
+| 403 | The `Origin` header is disallowed (`origin_not_allowed`), or the granted topics fail to cover at least one requested private topic. |
 | 413 | The POST subscription body exceeds the configured byte limit. |
 | 431 | The request line and headers exceed the 8 KiB request-head limit. |
 | 500 | The server could not complete the subscription, for example because the authorizer failed unexpectedly. |
