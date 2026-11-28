@@ -175,6 +175,12 @@ Send `POST /publish` to the SSE server for the HTTP driver. Use a JSON object wi
 {"topic":"news","event":"updated","data":{"title":"New release"}}
 ```
 
+To publish one event to several topics in one request, send `topics` in place of `topic`. It must be a non-empty array of distinct valid topic strings with at most `server.max_topics_per_publish` entries, 100 by default. Sending both fields is invalid. The server validates the signature, the payload, and every topic before it appends anything, then appends one event per topic in the order given, each with its own ID.
+
+```json
+{"topics":["private-orders.42","private-users.7"],"event":"shipped","data":{"order":42}}
+```
+
 Set `X-Murmur-Timestamp` to the current Unix time in seconds as decimal digits. Set `X-Murmur-Signature` to the lowercase hexadecimal HMAC-SHA256 of the exact bytes below, using the shared secret as the key.
 
 ```text
@@ -187,11 +193,13 @@ The raw body may be at most `server.max_payload_bytes` bytes, 65536 by default, 
 
 | Status | Meaning |
 | --- | --- |
-| 202 | Accepted. The JSON response is `{"id":"<assigned ID>"}`. |
+| 202 | Accepted. The JSON response is `{"id":"<assigned ID>"}` for `topic`, or `{"ids":["<assigned ID>", …]}` in topic order for `topics`. |
 | 401 | Missing or invalid signing headers, timestamp outside the tolerance, or incorrect signature. |
 | 413 | Body above the byte limit. |
-| 422 | A malformed body, including invalid JSON, topic, event name, or excluded connection ID, or a reserved `murmur.` event name other than `murmur.end`. |
+| 422 | A malformed body, including invalid JSON, topic, topic list, event name, or excluded connection ID, or a reserved `murmur.` event name other than `murmur.end`. Nothing is appended. |
 | 404 | HTTP publishing is unavailable on this server, including with the Redis driver. |
+
+A 422 for an invalid payload carries `X-Murmur-Publish-Topics` with the server's topic limit. A server from before `topics` existed answers 422 without that header, which is how a publisher tells the two apart.
 
 A route failure can return 500. Publish error responses have empty bodies at the Murmur route level. The HTTP parser and intermediaries may produce their own responses.
 
@@ -204,6 +212,8 @@ For the Redis driver, write to the same stream key and Redis database as the rea
 ```text
 XADD <stream-key> MAXLEN ~ <log-size> * topic <topic> name <event-name> data <json-value> [except <connection-id>]
 ```
+
+To publish one event to several topics, the Laravel publisher runs one Lua script with `EVAL` that issues this command once per topic, so the entries are written together and in order. Redis cannot roll back a script, so an error raised by a later entry leaves the earlier entries in the stream.
 
 The default target length is 10000 entries, shared across topics. Redis assigns the ID. Use the same topic and event name rules as HTTP. The `data` field is the JSON encoding of the payload alone and is limited to `server.max_payload_bytes` bytes. Readers skip entries with missing or invalid fields, unparseable IDs, oversized data, or data that cannot be decoded and encoded again as JSON. The optional `except` field follows the HTTP publish rules. Redis publishing uses Redis access controls.
 

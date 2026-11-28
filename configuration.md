@@ -35,6 +35,7 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | `server.request_timeout` | `MURMUR_REQUEST_TIMEOUT` | `10.0` | Seconds allowed to complete an HTTP request. Increase this for slower uploads. |
 | `server.max_replay_events` | `MURMUR_MAX_REPLAY_EVENTS` | `1000` | Maximum events per replay. Increase this if clients must recover longer interruptions. |
 | `server.max_topics_per_connection` | `MURMUR_MAX_TOPICS_PER_CONNECTION` | `50` | Maximum topics in one subscription. Adjust this for clients that combine topics. |
+| `server.max_topics_per_publish` | `MURMUR_MAX_TOPICS_PER_PUBLISH` | `100` | Maximum topics in one publish request. Laravel splits longer lists into several requests. |
 | `server.max_payload_bytes` | `MURMUR_MAX_PAYLOAD_BYTES` | `65536` | Maximum publish payload size in bytes. Increase this if events need more space. |
 | `server.max_buffer_bytes` | `MURMUR_MAX_BUFFER_BYTES` | `1048576` | Maximum buffered bytes per SSE connection. Lower this to shed slow subscribers earlier. |
 | `server.allowed_origins` | `MURMUR_ALLOWED_ORIGINS` | `[]` | Comma-separated browser origins allowed for SSE. An empty list denies requests with an `Origin` header. Use `*` to allow every origin. |

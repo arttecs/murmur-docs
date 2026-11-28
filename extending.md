@@ -4,7 +4,7 @@ Extend Murmur with custom publishers, event logs, metrics stores, or subscriptio
 
 ## Register custom implementations
 
-Implement `Contracts\Publisher` and `Contracts\EventLog` for an event transport. Implement `Contracts\MetricsStore` to store per-node snapshots, or `Contracts\SubscriptionAuthorizer` to verify application-issued subscription credentials. Register the implementations in a Laravel service provider's `boot()` method.
+Implement `Contracts\Publisher` and `Contracts\EventLog` for an event transport. A publisher can also implement `Contracts\PublishesToManyTopics` to send one event to several topics in a single operation; without it, Murmur calls `publish()` once per topic. Implement `Contracts\MetricsStore` to store per-node snapshots, or `Contracts\SubscriptionAuthorizer` to verify application-issued subscription credentials. Register the implementations in a Laravel service provider's `boot()` method.
 
 ```php
 use App\Murmur\ExampleEventLog;

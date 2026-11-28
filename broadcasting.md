@@ -16,6 +16,8 @@ To keep another connection as the default and send only some events through Murm
 
 Events implementing `ShouldBroadcast` publish to their Laravel channel names as SSE topics. A `Channel('news')` publishes to `news`, and a `PrivateChannel('orders.42')` publishes to `private-orders.42`. Run your Laravel queue worker if your broadcasts are queued.
 
+A broadcast to several channels is sent as one publish request, and a channel listed twice is published once. To publish directly to several topics, call `Murmur::publishToTopics(['private-orders.42', 'private-users.7'], 'shipped', $data)`. With the `http` driver, the server validates the whole list before publishing any of it. Laravel splits a list longer than `server.max_topics_per_publish`, or one whose request exceeds `server.max_payload_bytes`, into several requests, and an earlier request stays published if a later one fails.
+
 Configure [private channel authorization](./private-channels.md) for any `PrivateChannel`. Subscribe from the browser with the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), and assert broadcasts in tests with [`Murmur::fake()`](./testing.md).
 
 ## Exclude the sender
