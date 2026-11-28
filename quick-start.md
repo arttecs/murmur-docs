@@ -20,11 +20,26 @@ php artisan murmur:serve --host=127.0.0.1 --port=8081
 
 ## Open an SSE subscription
 
-A public subscription receives a reconnect interval, a connection ID, and an attach marker. The server sends a heartbeat every 20 seconds by default. A numbered `murmur.heartbeat` control frame keeps a live subscription's replay cursor current even when its topics are quiet. The server sends a comment heartbeat when it has no position that can safely advance the cursor.
+Subscribe to the public `news` topic in a second terminal.
 
 ```sh
 curl -N 'http://127.0.0.1:8080/sse?topics=news'
 ```
+
+A new subscription receives a reconnect interval, a connection ID, and an attach marker.
+
+```text
+retry: 3000
+
+event: murmur.connected
+data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1}
+
+event: murmur.attached
+data: {}
+
+```
+
+The server then sends a [heartbeat](./wire-protocol.md#frames) every 20 seconds by default to keep the connection open.
 
 ## Publish an event
 
@@ -36,4 +51,15 @@ use Arttecs\Murmur\Facades\Murmur;
 Murmur::publish('news', 'updated', ['title' => 'New release']);
 ~~~
 
-The subscription receives an `updated` event in the [wire format](./wire-protocol.md#frames). To listen from a browser, set up the [JavaScript client](./javascript.md).
+The subscription receives the event in the [wire format](./wire-protocol.md#frames).
+
+```text
+id: 1710000000000-0
+event: updated
+data: {"topic":"news","data":{"title":"New release"}}
+
+```
+
+To listen from a browser, set up the [JavaScript client](./javascript.md).
+
+Next, [broadcast Laravel events](./broadcasting.md), restrict them with [private channels](./private-channels.md), and prepare the server for [production](./production.md).
