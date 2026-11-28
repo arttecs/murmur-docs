@@ -4,7 +4,10 @@
     - [Introduction](./introduction.md)
     - [Installation and requirements](./installation.md)
     - [Quick start](./quick-start.md)
-    - [Migrating from Laravel Reverb](./migrate-from-reverb.md)
+- ## Concepts
+    - [Server-Sent Events](./server-sent-events.md)
+    - [Laravel event streams and Murmur](./laravel-event-streams.md)
+    - [Murmur and Laravel Reverb](./reverb.md)
 - ## Build with Murmur
     - [Laravel broadcasting](./broadcasting.md)
     - [Private channels and authorization](./private-channels.md)
@@ -13,14 +16,15 @@
     - [JavaScript authorization](./javascript-authorization.md)
     - [Laravel Echo connector](./laravel-echo.md)
     - [Testing Laravel applications](./testing.md)
+    - [Migrating from Laravel Reverb](./migrate-from-reverb.md)
 - ## Operate
-    - [Configuration reference](./configuration.md)
     - [Running in production](./production.md)
     - [Redis driver](./redis.md)
     - [Metrics](./metrics.md)
     - [Lifecycle events](./lifecycle.md)
     - [Security](./security.md)
 - ## Reference
+    - [Configuration reference](./configuration.md)
     - [Extending Murmur](./extending.md)
     - [Wire protocol](./wire-protocol.md)
     - [Compatibility and versioning](./compatibility.md)
