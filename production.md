@@ -9,9 +9,13 @@ Run Murmur behind a reverse proxy. The default empty origin allowlist serves req
 > [!WARNING]
 > Keep `POST /publish` on a trusted network. A signed request is replayable within the default 60-second timestamp tolerance.
 
+[Server-Sent Events](./server-sent-events.md#what-to-plan-for) describes what a proxy must do for a stream, including HTTP/2. Review the [deployment controls](./security.md#deployment-controls) before exposing the server.
+
 ## Event loops and connection limits
 
 Without `ext-uv`, `ext-ev`, or `ext-event`, ReactPHP uses `stream_select()` and is limited to about 1000 sockets. `murmur:serve` prints a startup notice for this backend and refuses to start when `server.max_sockets` exceeds 1000. The defaults cap SSE connections at 900 and accepted sockets at 1000. To scale further, install one of the extensions and raise `ulimit -n` before increasing the connection and socket limits.
+
+The limits are listed under [server settings](./configuration.md#server). To serve more connections than one node can hold, add nodes with the [Redis driver](./redis.md).
 
 > [!NOTE]
 > `react/event-loop` 1.6.0 calls `@uv_timer_stop()` on one-shot timers that have already fired, and `ext-uv` (seen with 0.3.1) raises a notice that the `@` operator silences. Pest's printer still lists suppressed notices, so test runs on `ext-uv` report them even though they pass. The same extension lets a timer cancelled after it is due still run. Murmur ignores those callbacks and repeats periodic work with one-shot timers, so the suppressed notice is raised on every heartbeat, lag sample, and worker tick.
@@ -19,6 +23,8 @@ Without `ext-uv`, `ext-ev`, or `ext-event`, ReactPHP uses `stream_select()` and 
 ## Health and readiness
 
 Use `GET /health` for liveness. It returns HTTP 200 with `"status":"ok"` and the current number of SSE subscriptions in `connections`. Use `GET /ready` to decide where to route new subscriptions. It returns HTTP 200 with `{"status":"ready"}` while the listener and live log are ready, and 503 with `{"status":"unavailable"}` when the live log is unavailable or the server is draining. A Redis-backed server starts listening after it can resolve its starting cursor.
+
+For counters and gauges, see [metrics](./metrics.md). The responses are specified in [probes and graceful shutdown](./wire-protocol.md#probes-and-graceful-shutdown).
 
 ## Containers and Kubernetes
 

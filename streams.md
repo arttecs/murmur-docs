@@ -18,12 +18,14 @@ $stream->close();
 
 Pass `$url` to the subscriber. `emit()` publishes an event, and `close()` publishes a `murmur.end` event that the subscriber can use to close its connection. You can also publish directly with `Murmur::publish('news', 'updated', $data)`.
 
+A stream suits work that outlives the request that started it, such as a queued job. [Laravel event streams and Murmur](./laravel-event-streams.md#which-one-to-use) compares it with `response()->eventStream()`. Assert emitted events in tests with [`Murmur::fake()`](./testing.md).
+
 > [!WARNING]
 > Use a distinct topic for each stream run. Reusing a topic can replay the previous run's end marker to the next subscriber. Event names starting with `murmur.` are reserved for the protocol.
 
 ## Consume a stream in the browser
 
-Pass the subscription URL returned by Laravel's `$stream->url()` to `murmur.stream(url)`. Each stream opens its own connection.
+Pass the subscription URL returned by Laravel's `$stream->url()` to `murmur.stream(url)` on a [JavaScript client](./javascript.md). Each stream opens its own connection.
 
 ```js
 const stream = murmur.stream(subscriptionUrl)
@@ -36,7 +38,7 @@ const stream = murmur.stream(subscriptionUrl)
 Stream event names are literal, and callbacks receive the event payload. The names `end`, `gap`, and `expired` are reserved for the control callbacks, so a server event with one of those names cannot be consumed through a stream. The `end`, `gap`, and `expired` callbacks take no arguments.
 
 - `end` fires when the server sends `murmur.end`. The stream closes permanently.
-- `gap` fires when the server sends `murmur.gap` to signal missing events.
+- `gap` fires when the server sends `murmur.gap` to signal [missing events](./wire-protocol.md#replay).
 - `expired` fires and the stream closes after `maxFailures` consecutive attempts that end without attachment or replay progress. A replayed event that advances the cursor resets the expiry count. Retry backoff keeps growing until the attach marker. A drop after attachment starts a new retry sequence and leaves the full allowance of eight attempts by default. A private stream URL carries a fixed token, so retries keep using that token.
 
 With the defaults and immediate failures, expiry takes 135–168.75 seconds when the first connection never attaches, or 165–206.25 seconds after an attached connection drops. These ranges include the client retry delays and jitter. Time spent waiting for connections to open or fail adds to the total. Set `streamMaxFailures` on the client or `maxFailures` on an individual stream to change the number of attempts. Tune `retryMs`, `maxRetryMs`, and `retryJitter` to change the delay between attempts.
