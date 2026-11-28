@@ -13,7 +13,7 @@ Run Murmur behind a reverse proxy. The default empty origin allowlist serves req
 
 ## Event loops and connection limits
 
-Without `ext-uv`, `ext-ev`, or `ext-event`, ReactPHP uses `stream_select()` and is limited to about 1000 sockets. `murmur:serve` prints a startup notice for this backend and refuses to start when `server.max_sockets` exceeds 1000. The defaults cap SSE connections at 900 and accepted sockets at 1000. To scale further, install one of the extensions and raise `ulimit -n` before increasing the connection and socket limits.
+Without `ext-uv`, `ext-ev`, or `ext-event`, ReactPHP uses `stream_select()` and is limited to about 1000 sockets. `murmur:serve` prints a startup notice for this backend and refuses to start when `server.max_sockets` exceeds 1000. The defaults cap SSE connections at 900 and accepted sockets at 1000. To scale further, install one of the extensions and raise `ulimit -n` before increasing the connection and socket limits. Prefer `ext-ev` or `ext-uv`: in the package's benchmark with 10,000 idle connections, `ext-event` kept using CPU and accepted new connections more slowly, while the other two stayed idle.
 
 The limits are listed under [server settings](./configuration.md#server). To serve more connections than one node can hold, add nodes with the [Redis driver](./redis.md).
 
