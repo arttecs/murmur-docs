@@ -30,6 +30,8 @@ echo.private('orders.1')
   .listen('OrderShipped', event => console.log(event))
 ```
 
+The connector receives events from the `murmur` [broadcast connection](./broadcasting.md) and requests tokens for [private channels](./private-channels.md) from `authEndpoint`.
+
 ## Connector options
 
 | Echo option | Murmur behavior |
@@ -43,7 +45,7 @@ echo.private('orders.1')
 | `authorizer` | Replaces the built-in token request. Accepts private wire topic names and an abort signal. |
 | `withCredentials` | Sends browser credentials with SSE requests. |
 | `namespace` | Defaults to `App.Events`. Set to `false` to omit the prefix. |
-| `retryMs`, `maxRetryMs`, `retryJitter` | Control the retry delay with the same defaults as the standalone client. |
+| `retryMs`, `maxRetryMs`, `retryJitter` | Control the retry delay with the same defaults as the [standalone client](./javascript.md#options). |
 | `tokenRefreshMarginSeconds` | Controls when a cached private token needs refreshing. |
 | `streamMaxFailures` | Sets the failure limit for independent streams opened on the underlying client. |
 | `fetch`, `EventSource` | Override the Fetch implementation for token requests and the EventSource constructor for SSE. |
@@ -94,5 +96,7 @@ Murmur's Echo connector has these limitations.
 - Presence and encrypted private channels throw an unsupported-channel error.
 - Client events are unavailable. `whisper`, `listenForWhisper`, and `stopListeningForWhisper` are chainable no-ops; the first `whisper` or `listenForWhisper` call on a connector prints one console warning.
 - Wildcard event listeners are unavailable. Register named events with `listen`.
+
+To keep presence channels and client events, serve them from Laravel Reverb through a [second Echo instance](./reverb.md#create-one-echo-instance-per-server).
 
 `@laravel/echo-react` and `@laravel/echo-vue` 2.6.3 were checked once by hand with the built connector in jsdom using a fake EventSource; that check is not part of this repository's test suite. In both packages, mounted consumers received public events, private events, and notifications. The connection-status hook reached `connected`, and unmounting released the channels and closed the connection.

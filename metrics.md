@@ -4,6 +4,8 @@ Read Murmur SSE server metrics as Prometheus text or store per-node snapshots in
 
 Each server process collects metrics in memory. Storing snapshots is off by default. Murmur has no HTTP metrics route.
 
+The settings are listed under [metrics snapshots](./configuration.md#metrics-snapshots). For liveness and readiness, use the [health endpoints](./production.md#health-and-readiness). To keep snapshots in your own storage, [register a metrics store](./extending.md#register-custom-implementations).
+
 ## Read metrics in the server process
 
 `Server::metrics()` returns the process's `Arttecs\Murmur\Server\Metrics` registry.

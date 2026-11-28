@@ -12,13 +12,15 @@ Make Murmur your application's default broadcast connection in `.env`. Laravel r
 BROADCAST_CONNECTION=murmur
 ```
 
+To keep another connection as the default and send only some events through Murmur, see [use both in one application](./reverb.md#use-both-in-one-application).
+
 Events implementing `ShouldBroadcast` publish to their Laravel channel names as SSE topics. A `Channel('news')` publishes to `news`, and a `PrivateChannel('orders.42')` publishes to `private-orders.42`. Run your Laravel queue worker if your broadcasts are queued.
 
-Configure [private channel authorization](./private-channels.md) for any `PrivateChannel`.
+Configure [private channel authorization](./private-channels.md) for any `PrivateChannel`. Subscribe from the browser with the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), and assert broadcasts in tests with [`Murmur::fake()`](./testing.md).
 
 ## Exclude the sender
 
-Use Laravel's `broadcast($event)->toOthers()` to skip the sending subscription. Send the ID from the `murmur.connected` event in the `X-Socket-ID` header on the Laravel request that triggers the broadcast. Pass the same ID as `connection` on reconnect to keep the exclusion in replay. For a direct publication, pass the ID as the fourth argument to `Murmur::publish()`.
+Use Laravel's `broadcast($event)->toOthers()` to skip the sending subscription. Send the ID from the `murmur.connected` event in the `X-Socket-ID` header on the Laravel request that triggers the broadcast. Pass the same ID as `connection` on reconnect to keep the exclusion in replay. For a direct publication, pass the ID as the fourth argument to `Murmur::publish()`. The JavaScript client exposes the ID as [`murmur.socketId()`](./javascript.md#sender-exclusion).
 
 > [!NOTE]
-> A connection ID grants no access. An authenticated user who can call an application endpoint that broadcasts with `toOthers()` can send another connection's ID in `X-Socket-ID` and hide that one event from that connection in live delivery and replay. Murmur generates IDs from 128 random bits and sends each generated ID only to its owner in `murmur.connected`. The owner then sends it in its own stream URL and Laravel request headers. Proxy and access logs can expose the ID, the same class of risk as a Pusher or Reverb socket ID. Clients should reuse only server-issued IDs.
+> A connection ID grants no access. An authenticated user who can call an application endpoint that broadcasts with `toOthers()` can send another connection's ID in `X-Socket-ID` and hide that one event from that connection in live delivery and replay. Murmur generates IDs from 128 random bits and sends each generated ID only to its owner in `murmur.connected`. The owner then sends it in its own stream URL and Laravel request headers. Proxy and access logs can expose the ID, the same class of risk as a Pusher or Reverb socket ID, so keep it out of your [proxy logs](./production.md#nginx). Clients should reuse only server-issued IDs.

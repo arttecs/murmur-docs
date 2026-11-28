@@ -21,3 +21,5 @@ $fake->assertNotPublished('news', 'removed');
 ```
 
 Use `assertNothingPublished()` when no events should be sent. `published()` returns the recorded `Event` objects in publication order. If you omit the event name from `assertPublished()` or `assertNotPublished()`, the assertion considers every event on the topic. The fake can issue private subscription tokens using a fixed test secret when the application has no configured secret.
+
+The fake records what you publish through [Laravel broadcasting](./broadcasting.md) and [streams](./streams.md). To test a custom transport, metrics store, or authorizer, use the [conformance test cases](./extending.md#test-a-custom-event-log).

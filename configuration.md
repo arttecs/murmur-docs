@@ -6,6 +6,8 @@ Edit `config/murmur.php` after publishing it. The environment variables shown be
 
 ## Transport and URLs
 
+The `redis` driver is described in [Redis driver](./redis.md), and custom drivers in [Extending Murmur](./extending.md).
+
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |
 | `driver` | `MURMUR_DRIVER` | `http` | Transport used by Laravel and the server. Use http for one server, redis to share history across servers, or a registered custom driver. |
@@ -16,6 +18,8 @@ Edit `config/murmur.php` after publishing it. The environment variables shown be
 | `stream_cursor_margin_ms` | `MURMUR_STREAM_CURSOR_MARGIN_MS` | `1000` | Milliseconds to subtract from a new stream cursor. Increase this if clocks on the application and event hosts can differ. |
 
 ## Server
+
+[Running in production](./production.md) covers the proxy, connection limits, shutdown, and logging these settings control.
 
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |
@@ -47,6 +51,8 @@ Edit `config/murmur.php` after publishing it. The environment variables shown be
 
 ## Redis transport
 
+See [Redis driver](./redis.md).
+
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |
 | `redis.connection` | `MURMUR_REDIS_CONNECTION` | `default` | Name of the Laravel Redis connection used to append events. |
@@ -56,6 +62,8 @@ Edit `config/murmur.php` after publishing it. The environment variables shown be
 | `redis.block_ms` | `MURMUR_REDIS_BLOCK_MS` | `5000` | Milliseconds Redis waits for new events during a live read. A stalled reader is replaced 5 seconds after this wait. |
 
 ## Metrics snapshots
+
+See [Metrics](./metrics.md#store-snapshots-for-laravel).
 
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |
@@ -73,6 +81,8 @@ Edit `config/murmur.php` after publishing it. The environment variables shown be
 | `metrics.cache.prefix` | `MURMUR_METRICS_CACHE_PREFIX` | `murmur:metrics:` | Prefix applied to the cache entries and their index. |
 
 ## Lifecycle worker
+
+See [Lifecycle events](./lifecycle.md).
 
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |

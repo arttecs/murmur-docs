@@ -2,7 +2,7 @@
 
 Implement a Murmur client or transport using protocol 1, including SSE frame formats, replay cursors, private-topic tokens, and HTTP publishing.
 
-Murmur serves HTTP and Server-Sent Events (SSE). The SSE server and Laravel application expose the routes below. The Laravel authorization endpoint can have a different base URL. The SSE server includes `X-Murmur-Protocol: 1` in the responses it generates for `GET /sse`, `GET /health`, and `GET /ready`, including route-level errors. The PHP constant is `Server::PROTOCOL`. The header is meant for non-browser clients and probes: the server does not list it in `Access-Control-Expose-Headers`, so a cross-origin page cannot read it. The request line and headers of any request must fit in 8 KiB, which bounds the combined length of the subscription query parameters; a larger request is answered with 431.
+Murmur serves HTTP and [Server-Sent Events (SSE)](./server-sent-events.md). Most applications use the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), which implement this protocol. The SSE server and Laravel application expose the routes below. The Laravel authorization endpoint can have a different base URL. The SSE server includes `X-Murmur-Protocol: 1` in the responses it generates for `GET /sse`, `GET /health`, and `GET /ready`, including route-level errors. The PHP constant is `Server::PROTOCOL`. The header is meant for non-browser clients and probes: the server does not list it in `Access-Control-Expose-Headers`, so a cross-origin page cannot read it. The request line and headers of any request must fit in 8 KiB, which bounds the combined length of the subscription query parameters; a larger request is answered with 431.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -61,7 +61,7 @@ data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1}
 
 The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Put the ID in the client's own stream URL as `connection` when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
 
-The server accepts any well-formed connection ID without authenticating it. An authenticated user who can call an application endpoint that broadcasts with `toOthers()` can pass another connection's ID in `X-Socket-ID` and hide that one event from the matching connection, live and in replay. Proxy and access logs that capture the stream URL or the Laravel request header can expose the ID. This is the same class of risk as a Pusher or Reverb socket ID. [Nginx logging configuration](./production.md#nginx).
+The server accepts any well-formed connection ID without authenticating it. [Exclude the sender](./broadcasting.md#exclude-the-sender) describes what a caller can do with another connection's ID, and the [Nginx logging configuration](./production.md#nginx) keeps IDs out of logs.
 
 The Laravel lifecycle events describe hub membership. On a reconnect with the same ID the new stream can join the hub before the server detects that the old stream has closed. See [lifecycle events](./lifecycle.md) for how to handle overlapping streams and missing notifications.
 
@@ -138,6 +138,8 @@ A deployment may replace token verification. In that case the token format and h
 
 ### Laravel authorization
 
+See [private channels](./private-channels.md) for the application setup.
+
 Use `POST /broadcasting/auth` on the Laravel application. The application registers the route through Laravel's broadcasting setup. Send an authenticated JSON request with `Content-Type: application/json` and a body such as `{"channel_name":"private-orders.42"}`. The optional `socket_id` is accepted and ignored. The token grants access to a topic and the connection ID grants no access. Include the credentials required by the application's route middleware.
 
 Laravel strips the `private-` prefix and checks the registered channel callback with its configured guards. An authorized request receives 200 with `{"token":"<JWT>","expires_at":1710000900}`. The token covers exactly the requested topic and `expires_at` is the Unix time in seconds from the token. Missing or invalid channel names, public and presence channels, unauthenticated requests, and denied channel callbacks receive 403. Application middleware may reject the request earlier.
@@ -194,6 +196,8 @@ The raw body may be at most `server.max_payload_bytes` bytes, 65536 by default, 
 A route failure can return 500. Publish error responses have empty bodies at the Murmur route level. The HTTP parser and intermediaries may produce their own responses.
 
 ### Publish through Redis
+
+See [Redis driver](./redis.md) for configuration.
 
 For the Redis driver, write to the same stream key and Redis database as the readers. The stream key is Laravel's configured Redis key prefix followed by `murmur.redis.stream` (default suffix `murmur:events`). The publisher runs this Redis command with each field value as a separate argument.
 

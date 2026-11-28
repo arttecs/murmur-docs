@@ -4,7 +4,9 @@ Migrate from Laravel Reverb to Murmur by switching the broadcast connection and 
 
 ## Switch to SSE
 
-Keep your Laravel broadcast events, `routes/channels.php` authorization callbacks, and `Channel` and `PrivateChannel` classes. Set `BROADCAST_CONNECTION=murmur` and start `php artisan murmur:serve`. The app and server use one `MURMUR_SECRET` in place of the Reverb app ID, key, and secret.
+Murmur also runs [alongside Reverb](./reverb.md). Replace Reverb when your application uses no presence channels or client events and you prefer to run one server.
+
+Keep your Laravel broadcast events, `routes/channels.php` authorization callbacks, and `Channel` and `PrivateChannel` classes. Set `BROADCAST_CONNECTION=murmur` and start `php artisan murmur:serve`. The app and server use one `MURMUR_SECRET` in place of the Reverb app ID, key, and secret. See [Laravel broadcasting](./broadcasting.md) and [private channels](./private-channels.md).
 
 Replace the Pusher-compatible browser transport with `@arttecs/murmur`. If your frontend uses Laravel Echo, use the [Murmur Echo connector](./laravel-echo.md). Keep the same Laravel `/broadcasting/auth` route and guards you used with Reverb. Murmur returns a subscription token for the authorized channel.
 
@@ -26,7 +28,7 @@ See the [Reverb configuration reference](https://github.com/laravel/docs/blob/13
 
 Reverb dispatches `ChannelCreated`, `ChannelRemoved`, `MessageReceived`, `MessageSent`, and `ConnectionPruned` in its server process. Synchronous listeners run there. `ConnectionPruned` covers stale connections removed by the periodic pruning job. Reverb prints connection establishment and closure only with `reverb:start --debug`. By default it uses a null logger. Murmur has no equivalents for Reverb's channel, message, or pruning events. For best-effort notifications about authorized SSE streams, enable Murmur's [lifecycle events](./lifecycle.md) and listen for `ConnectionOpened` and `ConnectionClosed` in its separate Artisan worker. [Reverb events](https://github.com/laravel/reverb/tree/68dbcd38fdcb4147c7043c4c844156f42d880264/src/Events) and [debugging](https://laravel.com/docs/reverb#debugging).
 
-Presence channels, client events (whispers), multiple apps, and a Pusher-compatible HTTP API are unsupported in this version.
+Presence channels, client events (whispers), multiple apps, and a Pusher-compatible HTTP API are unsupported in this version. If your application depends on presence channels or whispers, keep Reverb for those channels and [run both connections](./reverb.md#use-both-in-one-application).
 
 ### Client events (whispers)
 
