@@ -73,7 +73,7 @@ Laravel Echo 2.6.3's axios, Vue, jQuery, and Turbo interceptors send the announc
 Public channels, private channels, and Laravel broadcast notifications share one SSE connection. Event names follow Echo's formatter. For example, `Sub.OrderShipped` resolves to `App\Events\Sub\OrderShipped`, while `.order.shipped` listens for the literal `order.shipped`. An initial backslash also marks a literal event name.
 
 - `stopListening(event, callback)` removes one callback. Omit the callback to remove all listeners for the event. `stopListeningForNotification(callback)` removes one notification callback.
-- Register `subscribed(callback)` before attachment to receive the initial notification. It fires on the first `murmur.attached` that includes the channel and on successful attachment after a connection failure. Joining or leaving another channel preserves the existing channels' subscription state. Wait for this callback before fetching initial state.
+- Register `subscribed(callback)` before attachment to receive the initial notification. It fires on the first `murmur.attached` that includes the channel, when a live join is confirmed, and on successful attachment after a connection failure. Joining or leaving another channel preserves the existing channels' subscription state. Wait for this callback before fetching initial state.
 - On a private channel, `error(callback)` receives that channel's numeric authorization denial status. Other authorized and public channels remain eligible for the shared connection. Retry a denied channel through `echo.connector.murmur.reauthorize(name)` or by leaving and rejoining it.
 - `leave('orders.1')` leaves both public and private variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` prefix identifies an authorized topic.
 - `echo.connector.murmur` exposes the underlying client for statistics, streams, and replay gaps. In TypeScript, read `echo.connector` into an `unknown` variable and narrow it with `instanceof MurmurConnector` to access the typed client.
@@ -87,7 +87,7 @@ Echo can join, leave, and renew private tokens on the open stream when live chan
 
 | Status | Meaning |
 | --- | --- |
-| `disconnected` | No shared connection is needed, the client is closed, or every joined topic is unauthorized. |
+| `disconnected` | No shared connection is needed, the client is closed, the page lifecycle suspended the stream, or every joined topic is unauthorized. |
 | `connecting` | The client is preparing or opening the stream after a subscription change or explicit reauthorization. |
 | `connected` | The shared stream is open. Attachment is reported through `subscribed(callback)`. |
 | `reconnecting` | An attempt failed or the connection dropped, and the client is retrying with backoff. |

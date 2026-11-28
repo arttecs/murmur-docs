@@ -83,8 +83,8 @@ php artisan murmur:forget-metrics
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `murmur_subscription_changes_total` | counter | `status` | Responses from the live change handler by HTTP status. |
-| `murmur_subscription_changes_served_total` | counter | `path` | Change responses handled locally (`local`), answered by another node (`relay`), or left without a usable relay answer (`unanswered`). Early validation failures are counted only by status. |
-| `murmur_relay_healthy` | gauge | — | Present when a relay is configured. 1 when it can receive messages, 0 otherwise. |
+| `murmur_subscription_changes_served_total` | counter | `path` | Change responses handled locally (`local`), answered by another node (`relay`), or left without a usable relay answer (`unanswered`). Early rejections, including relay rate limits, are counted only by status. |
+| `murmur_relay_healthy` | gauge | — | Present when a relay is configured and live subscriptions are enabled. 1 when it can receive messages, 0 otherwise. |
 | `murmur_relay_timeouts_total` | counter | — | Relay requests whose reply deadline elapsed. |
 | `murmur_connections_opened_total` | counter | — | SSE connections accepted. |
 | `murmur_connections_closed_total` | counter | — | SSE connections that ended. |

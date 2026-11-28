@@ -52,7 +52,7 @@ Implement `Contracts\SubscriptionRelay` to deliver changes between server nodes.
 - `healthy()` reports whether the local listener can receive requests, without I/O.
 - `close()` stops delivery, resolves pending sends with `null`, and releases resources. Repeated calls are safe.
 
-Murmur authenticates relay messages. Keep write access to the transport restricted to trusted parties. Extend `Testing\SubscriptionRelayConformanceTestCase` to check your relay against the package contract.
+Murmur authenticates relay messages. Keep write access to the transport restricted to trusted parties. Extend `Testing\SubscriptionRelayConformanceTestCase` and implement `makeRelay(): SubscriptionRelay` to check your relay against the package contract.
 
 ## Test a custom event log
 
@@ -81,4 +81,4 @@ class ExampleEventLogTest extends EventLogConformanceTestCase
 
 ## Test a metrics store or authorizer
 
-For a metrics store, extend `Testing\MetricsStoreConformanceTestCase` and implement `createMetricsStore(): MetricsStore` to return an empty, isolated store for each test. For a token-based authorizer, extend `Testing\SubscriptionAuthorizerConformanceTestCase` and supply the authorizer and its valid, malformed, and expired token fixtures. Use the fixture loop for asynchronous authorization and test your missing-token policy in your own suite. All three suites use plain PHPUnit.
+For a metrics store, extend `Testing\MetricsStoreConformanceTestCase` and implement `createMetricsStore(): MetricsStore` to return an empty, isolated store for each test. For a token-based authorizer, extend `Testing\SubscriptionAuthorizerConformanceTestCase` and supply the authorizer and its valid, malformed, and expired token fixtures. Use the fixture loop for asynchronous authorization and test your missing-token policy in your own suite. All four suites use plain PHPUnit.

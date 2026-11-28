@@ -32,7 +32,7 @@ murmur.private('orders.42')
 
 `channel('news')` subscribes to `news` and `private('orders.42')` subscribes to `private-orders.42`. Each callback receives the event payload for its channel.
 
-Joining or leaving a channel rebuilds the shared connection with the current topics and replay cursor. `news.stopListening('.updated')` removes the callbacks for that event. `murmur.leave('orders.42')` leaves channels joined under that name. `murmur.close()` closes the channel connection and all streams created by the client, and cancels their retries.
+Joining or leaving a channel updates the open stream when live changes are available, and otherwise reconnects with the current topics and replay cursor. `news.stopListening('.updated')` removes the callbacks for that event. `murmur.leave('orders.42')` leaves channels joined under that name. `murmur.close()` closes the channel connection and all streams created by the client, and cancels their retries.
 
 ## Event names
 
@@ -46,7 +46,7 @@ Use `murmur.on(event, callback)` to listen for these client events. It returns a
 
 - `connected` fires when the shared stream opens.
 - `attached` fires each time the server confirms attachment, after tail sampling and any replay on that connection. Register the listener before joining channels if you need the first notification.
-- `disconnected` fires when a shared transport or authorization attempt fails and enters backoff. Leaving the last channel, having every topic denied, exceeding the URL budget, and closing the client do not fire this event.
+- `disconnected` fires when a shared transport or authorization attempt fails and enters backoff, or when the page lifecycle suspends an open stream. Leaving the last channel, having every topic denied, exceeding the URL budget, and closing the client do not fire this event.
 - `unauthorized` fires as `(status, channelName)` for each denied private channel. The name is the one passed to `murmur.private()`. Register `murmur.private(name).error(callback)` to receive the numeric status for just that channel.
 - `error` receives an `Error` if the EventSource URL exceeds the request budget, the fetch opening request receives 400 or 413, or the server announces an unexpected protocol. The first protocol mismatch is reported once and the client continues.
 - `gap` fires when the server reports a gap in [replay](./wire-protocol.md#replay). Refresh any state that depends on the missing events.
@@ -69,7 +69,7 @@ murmur.private('orders.42').listen('OrderShipped', order => updateOrder(order))
 
 ### Channels joined on an open connection
 
-When the stream announces a control credential and fetch is available, the client joins and leaves on the open stream. A join is confirmed once the server accepts it and the stream cursor reaches the position in the reply, if one was supplied. If a membership change cannot be applied live, the client reconnects with the desired channels. Leaving the last channel closes the connection. See [change subscriptions](./wire-protocol.md#change-subscriptions).
+When the stream announces a control credential and fetch is available, the client joins and leaves on the open stream. A join is confirmed once the server accepts it and the stream cursor reaches the position in the reply, if one was supplied. If a membership change cannot be applied live, the client reconnects with the desired channels. After an origin refusal, or two failed live change requests in a row, the client stops making live changes and reconnects for each change instead. Leaving the last channel closes the connection. See [change subscriptions](./wire-protocol.md#change-subscriptions).
 
 On reconnect attempts with a cursor, the client sends a pending topic as `fresh` until the server acknowledges it with `murmur.attached`. A fresh topic starts strictly after the sampled log tail. After attachment, the topic participates in ordinary replay and can receive retained events from an outage. Pending joins are tracked by wire topic, so leaving one alias preserves attachment while another alias remains joined.
 
@@ -87,7 +87,7 @@ Each retry opens a new stream with the current cursor, credentials, and pending 
 
 The shared connection uses `transport: 'auto'` by default. It starts with fetch when fetch, ReadableStream, TextDecoder, and AbortController are available. Supplying an `EventSource` constructor makes auto mode use EventSource. Set `transport: 'fetch'` or `transport: 'eventsource'` to select explicitly. Independent streams opened with `murmur.stream(url)` use EventSource.
 
-In auto mode, a 404, 405, or explicit origin refusal when opening fetch falls back to EventSource when available. An initial network or stream opening failure can also try EventSource if the URL fits. Auto mode can switch back to fetch on a later attempt when EventSource announces the `post` capability. A 400 or 413 opening a fetch stream stops the attempt and reports an error. For live changes, the client waits on 429, can retry a stale revision or refresh an invalid token, and reconnects when it cannot apply a required membership change.
+In auto mode, a 404, 405, or explicit origin refusal when opening fetch falls back to EventSource when available. If the EventSource URL exceeds the budget, the client reports `error` and `failed` instead. The client can read an origin refusal only on same-origin requests; a cross-origin refusal looks like a network failure. An initial network or stream opening failure can also try EventSource if the URL fits. Auto mode can switch back to fetch on a later attempt when EventSource announces the `post` capability. A 400 or 413 opening a fetch stream stops the attempt and reports an error. For live changes, the client waits on 429, can retry a stale revision or refresh an invalid token, and reconnects when it cannot apply a required membership change.
 
 ### Stream liveness
 
@@ -127,11 +127,11 @@ Pass these options to `new Murmur(options)`.
 | `streamMaxFailures` | `number` | `8` | Consecutive attempts without attachment or replay progress before an independent stream expires. Must be an integer of at least 1. |
 | `fetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for the built-in authorization request. |
 | `transport` | `'auto' \| 'fetch' \| 'eventsource'` | `'auto'` | Transport for the shared stream. |
-| `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Allow any added headers in cross-origin preflights. |
+| `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Murmur's preflight allows only `Authorization`, `Content-Type`, and `Last-Event-ID`; answer `OPTIONS` at the proxy to allow other headers. |
 | `subscriptionTimeoutMs` | `number` | `5000` | Positive, finite timeout in milliseconds for a live change request. |
 | `heartbeatTimeoutMs` | `number \| false` | Twice the advertised heartbeat plus 5 seconds | Set a positive, finite inactivity timeout in milliseconds, or use `false` to disable staleness-based reconnects. |
 | `closeWhenHiddenMs` | `number \| false` | `false` | Set a positive, finite delay in milliseconds before suspending the shared connection while hidden. |
-| `lifecycle` | `false` | Enabled | Set to `false` to disable browser network and page lifecycle handling. |
+| `lifecycle` | `false` | Enabled | Set to `false` to disable browser network and page lifecycle handling. `closeWhenHiddenMs` then has no effect. |
 | `EventSource` | `typeof EventSource` | `globalThis.EventSource` | Constructor used for the shared connection and independent streams. |
 | `withCredentials` | `boolean` | `false` | Set to `true` to include cross-origin credentials on shared stream and live change requests and to set `withCredentials` on independent streams. |
 

@@ -65,7 +65,7 @@ With `ext-pcntl` enabled in CLI PHP, `SIGTERM` and `SIGINT` stop new TCP connect
 
 ## Nginx
 
-Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Cross-origin requests that add custom headers through `streamFetch` need those headers allowed by the [CORS preflight](./wire-protocol.md#cors). Preserve the live change `Authorization` header when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
+Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Murmur's [CORS preflight](./wire-protocol.md#cors) allows only `Authorization`, `Content-Type`, and `Last-Event-ID`. If cross-origin requests add other headers through `streamFetch`, answer `OPTIONS` at the proxy. Preserve the live change `Authorization` header when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
 
 > [!WARNING]
 > The `token` and `connection` parameters travel in the `/sse` query string for GET requests. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
