@@ -4,7 +4,7 @@ Run the Murmur SSE server in production behind nginx with buffering disabled, re
 
 ## Reverse proxy and network access
 
-Run Murmur behind a reverse proxy. The default empty origin allowlist serves requests that omit the `Origin` header, including typical same-origin EventSource requests. To serve a browser application from another origin, set `MURMUR_ALLOWED_ORIGINS` to its scheme, host, and non-default port, with no trailing slash. Write internationalised hosts in punycode. The server canonicalizes numeric ports and bracketed IPv6 literals, so `[::1]` and `[0:0:0:0:0:0:0:1]` match. Requests with an unlisted origin receive 403. Use `*` only when every origin should be allowed.
+Run Murmur behind a reverse proxy. The server accepts requests without an `Origin` header and requests whose origin matches `MURMUR_PUBLIC_URL`, even with the default empty origin allowlist. To serve a browser application from another origin, set `MURMUR_ALLOWED_ORIGINS` to its scheme, host, and non-default port, with no trailing slash. Write internationalised hosts in punycode. The server canonicalizes numeric ports and bracketed IPv6 literals, so `[::1]` and `[0:0:0:0:0:0:0:1]` match. Requests from other origins outside the allowlist receive 403. Use `*` only when every origin should be allowed.
 
 > [!WARNING]
 > Keep `POST /publish` on a trusted network. A signed request is replayable within the default 60-second timestamp tolerance.
@@ -65,10 +65,10 @@ With `ext-pcntl` enabled in CLI PHP, `SIGTERM` and `SIGINT` stop new TCP connect
 
 ## Nginx
 
-Proxy `/sse` to Murmur and disable buffering so events reach subscribers as they arrive. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
+Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Cross-origin requests that add custom headers through `streamFetch` need those headers allowed by the [CORS preflight](./wire-protocol.md#cors). Preserve the live change `Authorization` header when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
 
 > [!WARNING]
-> The `token` and `connection` parameters travel in the `/sse` query string. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
+> The `token` and `connection` parameters travel in the `/sse` query string for GET requests. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
 
 ```nginx {2,6}
 location = /sse {
@@ -78,6 +78,15 @@ location = /sse {
     proxy_set_header Connection "";
     proxy_buffering off;
     proxy_read_timeout 1h;
+}
+```
+
+Add a location for live changes.
+
+```nginx
+location = /sse/subscriptions {
+    access_log off;
+    proxy_pass http://127.0.0.1:8080;
 }
 ```
 

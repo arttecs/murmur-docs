@@ -25,6 +25,8 @@ A client supplies its connection ID or adopts the one the server announces, then
 | `shutdown` | The server ended the stream during shutdown or closed the connection directly. |
 | `error` | Replay or another server-side stream operation failed. |
 
+Laravel also dispatches `Arttecs\Murmur\Events\SubscriptionsChanged` when the topic set of an attached stream changes. It exposes `connectionId`, `node`, `added` and `removed` lists of full topic names, and `occurredAt` in Unix seconds. Renewing tokens without a topic change emits no event. The same best-effort delivery rules apply.
+
 ## Listen for connection events
 
 Use queued Laravel listeners for slow work. The example assumes an asynchronous queue connection and a running Laravel queue worker. A `sync` queue connection runs the handler in Murmur's worker and still holds its slot. Put the listener in `app/Listeners` to use Laravel's event discovery. If discovery is disabled, import the event and listener classes and register them in your application's service provider with `Event::listen(ConnectionOpened::class, RecordConnectionOpened::class)`.

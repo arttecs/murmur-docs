@@ -2,11 +2,14 @@
 
 Implement a Murmur client or transport using protocol 1, including SSE frame formats, replay cursors, private-topic tokens, and HTTP publishing.
 
-Murmur serves HTTP and [Server-Sent Events (SSE)](./server-sent-events.md). Most applications use the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), which implement this protocol. The SSE server and Laravel application expose the routes below. The Laravel authorization endpoint can have a different base URL. The SSE server includes `X-Murmur-Protocol: 1` in the responses it generates for `GET /sse`, `GET /health`, and `GET /ready`, including route-level errors. The PHP constant is `Server::PROTOCOL`. The header is meant for non-browser clients and probes: the server does not list it in `Access-Control-Expose-Headers`, so a cross-origin page cannot read it. The request line and headers of any request must fit in 8 KiB, which bounds the combined length of the subscription query parameters; a larger request is answered with 431.
+Murmur serves HTTP and [Server-Sent Events (SSE)](./server-sent-events.md). Most applications use the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), which implement this protocol. The SSE server and Laravel application expose the routes below. The Laravel authorization endpoint can have a different base URL. The SSE server includes `X-Murmur-Protocol: 1` in the responses it generates for `GET /sse`, `POST /sse`, `POST /sse/subscriptions`, `GET /health`, and `GET /ready`, including route-level errors. The PHP constant is `Server::PROTOCOL`. CORS-enabled subscription responses expose `Retry-After` and `X-Murmur-Protocol`. The request line and headers of any request must fit in 8 KiB, which bounds the combined length of the subscription query parameters; a larger request is answered with 431.
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /sse` | Subscribe to topics, optionally replaying retained events. |
+| `POST /sse` | Subscribe using a JSON request body. |
+| `POST /sse/subscriptions` | Replace the desired topics or renew tokens on an open stream. |
+| `OPTIONS /sse`, `OPTIONS /sse/subscriptions` | Check cross-origin access before a browser request. |
 | `POST /publish` | Publish to a server with HTTP publishing enabled and an in-memory event log. |
 | `GET /health` | Check that the HTTP server is alive. |
 | `GET /ready` | Check that the server is ready to deliver live events. |
@@ -28,12 +31,21 @@ Open a GET request to `/sse` with these URL query parameters.
 
 A topic is 1–200 bytes of valid UTF-8 and cannot contain a comma or any byte in `\x00–\x20` or `\x7F` (ASCII whitespace, C0 controls, and DEL). Unicode whitespace and format characters outside ASCII are allowed. Topic names are case-sensitive. A request may contain at most `server.max_topics_per_connection` entries, 50 by default. Commas delimit entries after URL decoding, and empty entries are invalid.
 
+To keep tokens and topic lists out of the URL, send `POST /sse` with `Content-Type: application/json` and a JSON object.
+
+```json
+{"topics":["news","private-orders.42"],"tokens":["<JWT>"],"fresh":["private-orders.42"],"connection":"0123456789abcdef0123456789abcdef","lastEventId":"1710000000000-2"}
+```
+
+Only `topics` is required. It must be a nonempty array. The optional `tokens` and `fresh` fields are arrays and default to empty. Tokens must be nonempty strings. The same topic and token count limits apply as for GET, and `fresh` must contain only requested topics. The optional `connection` and `lastEventId` fields must be strings. A valid `Last-Event-ID` header takes precedence over the body cursor. The server parses the raw body as JSON and limits it to `server.max_subscription_bytes` (32,768 bytes by default).
+
 | Status | Meaning |
 | --- | --- |
 | 200 | The server accepted the request and opened an SSE response. `murmur.attached` confirms that the initial tail sample and any replay have finished. |
 | 400 | The topic list is missing, malformed, or over its entry limit, the connection ID is malformed, the token list is invalid, or `fresh` contains an invalid or unsubscribed topic. |
 | 401 | The authorizer rejected a credential, for example because a required token is missing or a supplied token is malformed, expired, or has an invalid signature. |
-| 403 | The `Origin` header is disallowed, or the granted topics fail to cover at least one requested private topic. |
+| 403 | The `Origin` header is disallowed, (`origin_not_allowed`), or the granted topics fail to cover at least one requested private topic. |
+| 413 | The POST subscription body exceeds the configured byte limit. |
 | 431 | The request line and headers exceed the 8 KiB request-head limit. |
 | 500 | The server could not complete the subscription, for example because the authorizer failed unexpectedly. |
 | 503 | The server has reached its SSE connection limit (900 by default) or is shutting down. |
@@ -55,11 +67,11 @@ The server first sends `retry: 3000\n\n`, using `server.retry_ms` in millisecond
 
 ```text
 event: murmur.connected
-data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1}
+data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1,"capabilities":["post"],"heartbeat":20,"control":"<control credential>"}
 
 ```
 
-The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Put the ID in the client's own stream URL as `connection` when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
+The `post` capability announces support for opening an SSE stream with POST. The `heartbeat` field gives the configured interval in seconds. When live changes are enabled, `control` is a bearer credential for changing this stream. The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Send the ID as `connection` in the query or JSON body when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
 
 The server accepts any well-formed connection ID without authenticating it. [Exclude the sender](./broadcasting.md#exclude-the-sender) describes what a caller can do with another connection's ID, and the [Nginx logging configuration](./production.md#nginx) keeps IDs out of logs.
 
@@ -76,13 +88,13 @@ data: {}
 
 ```
 
-Treat `murmur.heartbeat` as a control frame. A numbered heartbeat unconditionally replaces the stored replay cursor, like a numbered `murmur.attached`. Process it before ID de-duplication and keep it out of application event callbacks. An idle subscription can receive the same heartbeat ID more than once. The server uses the latest dispatched ID even when the Redis reader is behind the stream tail. A numbered heartbeat is always at or after the newest numbered frame written on that connection. The server uses a `: ping\n\n` comment with no cursor update while the subscription is held before the marker, when it has yet to dispatch a numbered event, or when the newest ID written on the connection is ahead of the latest dispatched ID. A held subscription queues these comments until release. Heartbeat bytes count toward `murmur_bytes_sent_total`. The heartbeat itself adds nothing to `murmur_events_sent_total`.
+Treat `murmur.heartbeat` as a control frame. A numbered heartbeat unconditionally replaces the stored replay cursor, like a numbered `murmur.attached`. Process it before ID de-duplication and keep it out of application event callbacks. An idle subscription can receive the same heartbeat ID more than once. The server uses the latest dispatched ID even when the Redis reader is behind the stream tail. A numbered heartbeat is always at or after the newest numbered frame written on that connection. Periodic heartbeats omit `id:` while the stream is held before attachment, while there is no dispatched ID, or when the stream's cursor is ahead of the latest dispatched ID. The unnumbered event is `murmur.heartbeat` with `data: {}`. It leaves the cursor at the last ID written on the stream. A held stream queues these frames until release. Heartbeat bytes count toward `murmur_bytes_sent_total`. The heartbeat itself adds nothing to `murmur_events_sent_total`.
 
 IDs use `<milliseconds>-<sequence>`. A received cursor must contain 1–18 decimal digits per component. Compare the two components numerically, milliseconds first. IDs increase strictly within one event log across all topics. Redis nodes serving the same stream share its IDs and order. In-memory logs have their own order and lose their history on restart.
 
 ### Replay
 
-For a reconnect, send the latest ID received as the `Last-Event-ID` HTTP header or the `lastEventId` query parameter. When both are valid, the header wins. Invalid cursors are ignored.
+For a reconnect, send the latest ID received as the `Last-Event-ID` HTTP header or `lastEventId` in the query (GET) or JSON body (POST). When both are valid, the header wins. Invalid cursors are ignored.
 
 Without a valid cursor, the server registers the subscription for live delivery before sending `murmur.connected`. It can send events dispatched during the tail sample before `murmur.attached`. Delivery is guaranteed only for matching events published after the client has received `murmur.attached`, while the subscription stays active and subject to sender exclusion and any signalled loss of live history. On Redis, an event published after the server registers the subscription can still be dropped if its ID is at or below the sampled tail and the reader dispatches it after the marker. Wait for `murmur.attached` before fetching initial state or invoking subscribed callbacks.
 
@@ -103,7 +115,7 @@ The marker omits `id:` when the server has neither position, for example on an e
 
 Include a newly added topic in `fresh` on the attempt that adds it. Once `murmur.attached` arrives on that connection, omit that topic from `fresh` on reconnect and send the latest cursor, if available. When a cursor is available, ordinary replay then starts at the acknowledged join or later. If the stream drops before the marker arrives, send `fresh` again for the unacknowledged topic. Numbered events received before the marker do not acknowledge the join. The server evaluates `fresh` per request, so clients that use it must build a new URL per attempt instead of letting native `EventSource` retry the same URL.
 
-Live events arriving during replay are held for release around the attach marker. The server drops duplicate or older event IDs once it has written a frame with the same or a newer ID. The connection closes before the attach marker if the tail sample or replay query fails, replay cannot be encoded, or the held live data exceeds `server.max_buffer_bytes`. If the stream ends before the marker, a client that rebuilds its subscription URL should wait for the `retry:` delay it received or use its own backoff. The server also closes a stream whose output exceeds the byte limit under backpressure. The default byte limit is 1,048,576.
+Live events arriving during replay are held for release around the attach marker. The server drops duplicate or older event IDs once it has written a frame with the same or a newer ID. The connection closes before the attach marker if the tail sample or replay query fails, replay cannot be encoded, or the held live data exceeds `server.max_buffer_bytes`. If the stream ends before the marker, a client that rebuilds its subscription request should wait for the `retry:` delay it received or use its own backoff. The server also closes a stream whose output exceeds the byte limit under backpressure. The default byte limit is 1,048,576.
 
 The server can send an unnumbered gap frame before resuming delivery.
 
@@ -134,7 +146,7 @@ The server verifies the JWT signature and expiration with no clock leeway. It ch
 
 The server checks the union of the grants against the requested private topics. When grants overlap, each private topic stays authorized through the latest expiry of a token that covers it. The server closes the stream at the first of those per-topic expiries. Public topics do not impose an expiry. If the calculated expiry is more than ten years away or exceeds the platform's timer range, the server keeps the stream open without scheduling an expiry.
 
-A deployment may replace token verification. In that case the token format and handling of an omitted token are deployment-defined. Tokens still cannot contain commas, which delimit list entries after URL decoding. The status codes and grant coverage and expiry rules are the same.
+A deployment may replace token verification. In that case the token format and handling of an omitted token are deployment-defined. Tokens still cannot contain commas when sent in a GET query, where they delimit list entries after URL decoding. The initial subscription status codes and grant coverage and expiry rules are the same.
 
 ### Laravel authorization
 
@@ -144,11 +156,11 @@ Use `POST /broadcasting/auth` on the Laravel application. The application regist
 
 Laravel strips the `private-` prefix and checks the registered channel callback with its configured guards. An authorized request receives 200 with `{"token":"<JWT>","expires_at":1710000900}`. The token covers exactly the requested topic and `expires_at` is the Unix time in seconds from the token. Missing or invalid channel names, public and presence channels, unauthenticated requests, and denied channel callbacks receive 403. Application middleware may reject the request earlier.
 
-For several private topics, make one authorization request per topic and send the resulting tokens together on the SSE URL. An application can also authorize several topics in its own endpoint and return one token minted with `Murmur::token(['private-orders.42', 'private-orders.43'])`.
+For several private topics, make one authorization request per topic and send the resulting tokens together in the POST body or the GET query. An application can also authorize several topics in its own endpoint and return one token minted with `Murmur::token(['private-orders.42', 'private-orders.43'])`.
 
 ### Request head budget
 
-The topic and token lists each have a default cap of 50 entries, and the 8 KiB limit applies to the entire request line and headers. The byte limit often takes effect before the count limit when sending one JWT per channel. These measurements use one default HS256 token per channel, URL-encoded lists, a 32-character `connection` and an 18-character `lastEventId` in the URL, with no `fresh` parameter or `Last-Event-ID` header. Each count is the most channels the server accepted over HTTP/1.1 for that setup with the default count limit.
+For GET subscriptions, the topic and token lists each have a default cap of 50 entries, and the 8 KiB limit applies to the entire request line and headers. The byte limit often takes effect before the count limit when sending one JWT per channel. These measurements use one default HS256 token per channel, URL-encoded lists, a 32-character `connection` and an 18-character `lastEventId` in the URL, with no `fresh` parameter or `Last-Event-ID` header. Each count is the most channels the server accepted over HTTP/1.1 for that setup with the default count limit.
 
 | Example wire topic | Topic bytes | JWT bytes | Lean headers | Chrome-style headers | Lean headers with a 1 KiB cookie value |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -163,9 +175,42 @@ Allow room for the browser's actual headers and for longer encoded topic names. 
 
 ### CORS
 
-The default `server.allowed_origins` list is empty. The subscription handler serves requests without an `Origin` header and omits `Access-Control-Allow-Origin`. A request with an `Origin` header receives 403 unless its origin is allowed. Configure complete origins (`scheme://host[:port]`) without paths, trailing slashes, queries, or fragments. Write internationalised hosts in punycode. Matching is case-insensitive for the scheme and host, compares ports numerically, and accepts equivalent spellings of bracketed IPv6 literals. Explicit HTTP port 80 and HTTPS port 443 are equivalent to an omitted port. The handler echoes an allowed request's `Origin` value. A list containing `*` allows every origin and returns `Access-Control-Allow-Origin: *`. The SSE server adds `Vary: Origin` to routed responses whenever the list excludes `*`.
+The default `server.allowed_origins` list is empty. The subscription handler serves requests without an `Origin` header and omits `Access-Control-Allow-Origin`. A request with an `Origin` header receives 403 unless its origin matches the origin of `MURMUR_PUBLIC_URL` or an entry in the allowlist. Configure complete origins (`scheme://host[:port]`) without paths, trailing slashes, queries, or fragments. Write internationalised hosts in punycode. Matching is case-insensitive for the scheme and host, compares ports numerically, and accepts equivalent spellings of bracketed IPv6 literals. Explicit HTTP port 80 and HTTPS port 443 are equivalent to an omitted port. The handler echoes an allowed request's `Origin` value. A list containing `*` allows every origin and returns `Access-Control-Allow-Origin: *`. The SSE server adds `Vary: Origin` to routed responses whenever the list excludes `*`.
 
-Murmur's SSE server does not emit `Access-Control-Allow-Credentials` or implement OPTIONS preflights. A reverse proxy can provide those headers or handle OPTIONS for cross-origin clients that require them. CORS on the Laravel authorization route is controlled by the Laravel application.
+Allowed preflights return 204 with `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type, Last-Event-ID`, and `Access-Control-Max-Age: 600`. A refused origin receives 403 with `{"error":"origin_not_allowed"}`. Murmur does not emit `Access-Control-Allow-Credentials`. A reverse proxy can supply it for credentialed cross-origin requests. CORS on the Laravel authorization route is controlled by the Laravel application.
+
+## Change subscriptions
+
+After `murmur.attached`, send `POST /sse/subscriptions` with `Authorization: Bearer <control credential>` and a JSON body.
+
+```json
+{"rev":1,"topics":["news","private-orders.42"],"tokens":["<JWT>"]}
+```
+
+Send the entire desired topic set on every change. Omitting a topic leaves it, and sending the same topics with new tokens renews the grants. The topic array must be nonempty. Close the stream to leave every topic. The optional `tokens` array defaults to empty. Still-valid grants held on the stream can cover requested private topics. Use an integer revision from 1 through 9,007,199,254,740,991, increasing it after each applied change. The same topic, token and body limits apply as for `POST /sse`.
+
+A successful response contains the applied revision, accepted topics, denied topics, the authorization expiry as Unix seconds or `null`, and the server's current dispatch position as an event ID or `null`.
+
+```json
+{"rev":1,"topics":["news"],"denied":["private-orders.42"],"expires_at":null,"position":"1710000000000-2"}
+```
+
+New topics start with live delivery. When there is a dispatch position, the server sends a numbered heartbeat at that position or an SSE comment if the stream already wrote a newer ID. Confirm a join only after a successful reply and after the stream cursor reaches or passes that reply's `position`. A null position needs no cursor check. If the connection drops before confirmation, treat the join as fresh on reconnect.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | The change applied. Check `denied` for private topics without coverage. |
+| 400 | Malformed JSON, invalid revision, or invalid topic or token fields. |
+| 401 | Missing or invalid control credential. Includes `WWW-Authenticate: Bearer`. |
+| 403 | Disallowed origin, with `origin_not_allowed`. |
+| 404 | The endpoint is disabled, or the stream could not be found or reached, with `connection_not_found` in the latter case. |
+| 409 | `not_attached` if initial attachment has not finished, or `stale_revision` with the current `rev` and `topics` if the revision is no longer newer. |
+| 413 | The request body exceeds the configured byte limit. |
+| 422 | `invalid_token` if authorization rejected a token, a supplied grant has expired, or no requested topic can be accepted. |
+| 429 | The change rate limit was reached. `Retry-After` gives the delay in seconds. |
+| 431 | The request line and headers exceed the request-head limit. |
+| 500 | The authorizer failed unexpectedly. |
+| 503 | The server cannot accept the change, for example during shutdown. |
 
 ## Publish
 

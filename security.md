@@ -9,6 +9,12 @@ Secure Murmur SSE deployments with signed HTTP publishing, Laravel private-chann
 - Keep subscription query strings and `X-Socket-ID` out of [proxy and application logs](./production.md#nginx).
 - Read [metrics](./metrics.md) through server methods or a configured store.
 
+## Subscription credentials
+
+The fetch transport sends subscription tokens in JSON request bodies. GET subscriptions, including EventSource fallback, put tokens in the query string. Keep request bodies, subscription query strings, and live change authorization headers out of logs. The control credential authorizes changes only to the stream that issued it. Adding a private topic still requires a grant that covers it.
+
+With the default relay limits, around 50 open public streams sending changes at the per-stream limit can use one node's outbound relay budget. This causes reconnects and does not itself discard any events. Normal replay and retention rules still apply.
+
 ## Supported Versions
 
 Murmur has not reached 1.0. Security fixes are released for the latest minor version only.

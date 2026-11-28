@@ -18,6 +18,12 @@ Run `php artisan murmur:serve` on each node and route `/sse` through a load bala
 
 The settings are listed under [Redis transport](./configuration.md#redis-transport), the stream entry format under [publish through Redis](./wire-protocol.md#publish-through-redis), and the proxy setup under [running in production](./production.md).
 
+## Relay subscription changes
+
+Route `POST /sse/subscriptions` to the same Murmur pool as `/sse`. The receiving node authorizes the request and uses Redis Pub/Sub to send the desired topics and verified grants to the node that owns the stream. Nodes authenticate relay messages with `MURMUR_SECRET`. Use the same `MURMUR_REDIS_RELAY_PREFIX` on nodes serving the same deployment. Sticky sessions are optional.
+
+If the relay cannot reach the owner, returns no usable reply, or exhausts its outbound budget, the request returns 404 with `connection_not_found`. The JavaScript client can reconnect with its desired topics and replay cursor. See [live changes](./wire-protocol.md#change-subscriptions) and [relay metrics](./metrics.md#metric-names).
+
 ## Reader outages and replay
 
 During a Redis outage, each server retries its stream read one second after a failure. Murmur logs when the reader loses its connection and when it recovers. Each node reads at most 1,000 entries at a time, and checks for trimming on recovery and before delivering a batch that reaches the configured log size or 1,000 entries, whichever is smaller. If Redis has trimmed past the reader's cursor, Murmur sends `murmur.gap` to connected subscribers before delivering the retained events. This detection relies on `murmur.server.log_size` being identical in the application and on every node: if the application trims to a smaller size than a node expects, for example during a rolling deploy that changes `MURMUR_LOG_SIZE`, that node can skip trimmed events without signalling a gap. Trimming the stream by other means (`XTRIM`, `MINID`, `XDEL`) and deleting or recreating the key are not detected either. The check can signal a gap when nothing a subscriber needed was lost: when the only trimmed entries were ones it had already received, and when a reader is so far behind that trimming races the check. Size `log_size` well above the backlog a node can accumulate between reads; a gap reaches every connected subscriber at once. If the check fails, the reader retries from its previous cursor.

@@ -27,6 +27,11 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | `server.port` | `MURMUR_PORT` | `8080` | TCP port to listen on. Change this if the default port is in use. |
 | `server.backlog` | `MURMUR_BACKLOG` | `4096` | Listen backlog, from 1 to 65535. The kernel caps it at `net.core.somaxconn` on Linux or `kern.ipc.somaxconn` on macOS. |
 | `server.gc_interval` | `MURMUR_GC_INTERVAL` | `300.0` | Seconds between cycle collections in `murmur:serve`, at least 1. Set to `0` to keep PHP's automatic collector. |
+| `server.live_subscriptions` | `MURMUR_LIVE_SUBSCRIPTIONS` | `true` | Enable changes on an open stream. |
+| `server.subscription_changes_per_minute` | `MURMUR_SUBSCRIPTION_CHANGES_PER_MINUTE` | `120` | Per-stream burst and refill per minute for live changes. |
+| `server.max_subscription_bytes` | `MURMUR_MAX_SUBSCRIPTION_BYTES` | `32768` | Maximum JSON body size for stream openings and live changes. |
+| `server.relay_timeout` | `MURMUR_RELAY_TIMEOUT` | `2.0` | Seconds to wait for a subscription relay reply. |
+| `server.relay_sends_per_minute` | `MURMUR_RELAY_SENDS_PER_MINUTE` | `6000` | Outbound relay burst and refill per minute per node. |
 | `server.heartbeat` | `MURMUR_HEARTBEAT` | `20.0` | Seconds between SSE heartbeats. Keep this below the proxy idle timeout. |
 | `server.retry_ms` | `MURMUR_RETRY_MS` | `3000` | Milliseconds clients should wait before reconnecting. Increase this to ease reconnect spikes. |
 | `server.log_size` | `MURMUR_LOG_SIZE` | `10000` | Retained event count across all topics. Increase this to keep more replay history. |
@@ -38,7 +43,7 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | `server.max_topics_per_publish` | `MURMUR_MAX_TOPICS_PER_PUBLISH` | `100` | Maximum topics in one publish request. Laravel splits longer lists into several requests. |
 | `server.max_payload_bytes` | `MURMUR_MAX_PAYLOAD_BYTES` | `65536` | Maximum publish payload size in bytes. Increase this if events need more space. |
 | `server.max_buffer_bytes` | `MURMUR_MAX_BUFFER_BYTES` | `1048576` | Maximum buffered bytes per SSE connection. Lower this to shed slow subscribers earlier. |
-| `server.allowed_origins` | `MURMUR_ALLOWED_ORIGINS` | `[]` | Comma-separated browser origins allowed for SSE. An empty list denies requests with an `Origin` header. Use `*` to allow every origin. |
+| `server.allowed_origins` | `MURMUR_ALLOWED_ORIGINS` | `[]` | Comma-separated browser origins allowed for SSE. Requests without an `Origin` header and requests from the origin of `MURMUR_PUBLIC_URL` are also accepted. Use `*` to allow every origin. |
 | `server.signature_tolerance` | `MURMUR_SIGNATURE_TOLERANCE` | `60` | Allowed difference in seconds between the server clock and an HTTP publish timestamp. |
 | `server.loop_lag_threshold_ms` | `MURMUR_LOOP_LAG_THRESHOLD_MS` | `100` | Warn when the event loop timer fires more than this many milliseconds late. Must be positive. |
 | `server.shutdown_grace` | `MURMUR_SHUTDOWN_GRACE` | `5.0` | Seconds to drain connections and flush lifecycle batches from the start of shutdown. |
@@ -60,6 +65,7 @@ See [Redis driver](./redis.md).
 | --- | --- | --- | --- |
 | `redis.connection` | `MURMUR_REDIS_CONNECTION` | `default` | Name of the Laravel Redis connection used to append events. |
 | `redis.url` | `MURMUR_REDIS_URL` | `redis://127.0.0.1:6379` | Redis URL used by the server for live reading and replay. |
+| `redis.relay_prefix` | `MURMUR_REDIS_RELAY_PREFIX` | `murmur:relay` | Redis Pub/Sub channel prefix for subscription changes. |
 | `redis.stream` | `MURMUR_REDIS_STREAM` | `murmur:events` | Stream name before Laravel's Redis key prefix. Set this to isolate applications in one database. |
 | `redis.query_timeout` | `MURMUR_REDIS_QUERY_TIMEOUT` | `5.0` | Seconds allowed for a Redis query outside the blocking live read. Increase this for slower Redis round trips. |
 | `redis.block_ms` | `MURMUR_REDIS_BLOCK_MS` | `5000` | Milliseconds Redis waits for new events during a live read. A stalled reader is replaced 5 seconds after this wait. |
