@@ -67,7 +67,7 @@ The Laravel lifecycle events describe hub membership. On a reconnect with the sa
 
 The attach marker and numbered heartbeats reveal the newest sampled or dispatched identifier across all topics to every subscriber. This exposes the timing and rough volume of publishing even on topics the subscriber cannot read.
 
-The server sends a heartbeat every 20 seconds by default. For a live subscription, it can carry the ID of the newest event the server has dispatched across all topics.
+The server sends each connection a heartbeat every 20 seconds by default. It spreads the writes across the interval, so connections do not all receive theirs at the same moment. A connection receives its first heartbeat between half an interval and a full interval after it attaches. For a live subscription, it can carry the ID of the newest event the server has dispatched across all topics.
 
 ```text
 id: 1710000000000-2

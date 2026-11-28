@@ -98,6 +98,7 @@ php artisan murmur:forget-metrics
 | `murmur_lifecycle_dropped_total` | counter | — | Lifecycle records discarded or left unacknowledged when the worker stops. Unacknowledged records were already counted as sent and are counted here too, even if some of their listeners ran. |
 | `murmur_lifecycle_sent_total` | counter | — | Lifecycle records handed to the worker. A record still awaiting acknowledgement when the worker stops also counts as dropped. |
 | `murmur_errors_total` | counter | — | Errors reported, including rate-limited reports. |
+| `murmur_gc_collected_cycles_total` | counter | — | Reference cycles freed by the scheduled collections in `murmur:serve`. |
 | `murmur_connections` | gauge | — | Open SSE connections. |
 | `murmur_sockets` | gauge | — | Accepted TCP sockets currently open. |
 | `murmur_topics` | gauge | — | Topics with at least one subscriber. |

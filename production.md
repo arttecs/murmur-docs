@@ -20,6 +20,26 @@ The limits are listed under [server settings](./configuration.md#server). To ser
 > [!NOTE]
 > `react/event-loop` 1.6.0 calls `@uv_timer_stop()` on one-shot timers that have already fired, and `ext-uv` (seen with 0.3.1) raises a notice that the `@` operator silences. Pest's printer still lists suppressed notices, so test runs on `ext-uv` report them even though they pass. The same extension lets a timer cancelled after it is due still run. Murmur ignores those callbacks and repeats periodic work with one-shot timers, so the suppressed notice is raised on every heartbeat, lag sample, and worker tick.
 
+## Connection bursts
+
+After a deploy or a network interruption, many clients reconnect within the same second. Connections wait in the kernel's listen queue until the server accepts them, and a full queue makes clients retry after a delay of a second or more.
+
+`server.backlog` sets the size of that queue and defaults to 4096. The kernel caps the value at `net.core.somaxconn` on Linux and `kern.ipc.somaxconn` on macOS, so raise that limit as well when you increase the backlog. A reverse proxy in front of Murmur has a listen queue of its own.
+
+```sh
+sysctl -w net.core.somaxconn=4096
+```
+
+Clients that reconnect with a cursor [replay](./wire-protocol.md#replay) what they missed. With the `http` driver, the server finds those events through a per-topic index, so the cost of a reconnect depends on the events the client missed and not on the size of the log.
+
+## Cycle collection
+
+PHP's automatic cycle collector scans the objects of every open connection each time it runs. With thousands of connections, each run pauses the event loop and delays delivery, while the server's own code leaves no reference cycles to collect.
+
+`murmur:serve` therefore disables the automatic collector and collects cycles every `server.gc_interval` seconds, 300 by default. Set `MURMUR_GC_INTERVAL=0` to keep PHP's automatic collector.
+
+A custom authorizer, driver, or log listener that runs in the server process can create cycles, which then stay in memory until the next collection. Watch [`murmur_gc_collected_cycles_total`](./metrics.md#metric-names): a counter that keeps growing means some code in the process creates cycles, and a shorter interval bounds the memory they hold.
+
 ## Health and readiness
 
 Use `GET /health` for liveness. It returns HTTP 200 with `"status":"ok"` and the current number of SSE subscriptions in `connections`. Use `GET /ready` to decide where to route new subscriptions. It returns HTTP 200 with `{"status":"ready"}` while the listener and live log are ready, and 503 with `{"status":"unavailable"}` when the live log is unavailable or the server is draining. A Redis-backed server starts listening after it can resolve its starting cursor.
