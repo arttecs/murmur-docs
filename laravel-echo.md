@@ -45,6 +45,8 @@ The connector receives events from the `murmur` [broadcast connection](./broadca
 | `authorizer` | Replaces the built-in token request. Accepts private wire topic names and an abort signal. |
 | `withCredentials` | Sends browser credentials with SSE requests. |
 | `namespace` | Defaults to `App.Events`. Set to `false` to omit the prefix. |
+| `transport`, `streamFetch`, `subscriptionTimeoutMs` | Select and configure the shared transport and live changes as in the [standalone client](./javascript.md#options). |
+| `heartbeatTimeoutMs`, `closeWhenHiddenMs`, `lifecycle` | Configure the watchdog and page lifecycle as in the [standalone client](./javascript.md#stream-liveness). |
 | `retryMs`, `maxRetryMs`, `retryJitter` | Control the retry delay with the same defaults as the [standalone client](./javascript.md#options). |
 | `tokenRefreshMarginSeconds` | Controls when a cached private token needs refreshing. |
 | `streamMaxFailures` | Sets the failure limit for independent streams opened on the underlying client. |
@@ -77,6 +79,8 @@ Public channels, private channels, and Laravel broadcast notifications share one
 - `echo.connector.murmur` exposes the underlying client for statistics, streams, and replay gaps. In TypeScript, read `echo.connector` into an `unknown` variable and narrow it with `instanceof MurmurConnector` to access the typed client.
 - `echo.disconnect()` closes the shared connection, cancels retries, and closes independent streams. Call `echo.connect()` to create a fresh connector, then rejoin the channels you need.
 
+Echo can join, leave, and renew private tokens on the open stream when live changes are available. A channel's subscribed callback waits for confirmation on the stream. See [attachment and replay](./javascript.md#attachment-and-replay).
+
 ## Connection status
 
 `connectionStatus()` reports the shared connection's state. `onConnectionChange(callback)` on the connector returns an unsubscribe function.
@@ -85,9 +89,9 @@ Public channels, private channels, and Laravel broadcast notifications share one
 | --- | --- |
 | `disconnected` | No shared connection is needed, the client is closed, or every joined topic is unauthorized. |
 | `connecting` | The client is preparing or opening the stream after a subscription change or explicit reauthorization. |
-| `connected` | The shared EventSource is open. Attachment is reported through `subscribed(callback)`. |
+| `connected` | The shared stream is open. Attachment is reported through `subscribed(callback)`. |
 | `reconnecting` | An attempt failed or the connection dropped, and the client is retrying with backoff. |
-| `failed` | The shared subscription URL exceeds the request budget. Change the subscription to try again. |
+| `failed` | The subscription could not be prepared, for example because the EventSource URL exceeds the request budget or the fetch opening request received 400 or 413. Change the subscription to try again. |
 
 ## Limitations
 

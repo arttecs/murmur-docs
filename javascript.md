@@ -44,11 +44,11 @@ Laravel Echo converts dots in relative class names such as `Sub.Event` to namesp
 
 Use `murmur.on(event, callback)` to listen for these client events. It returns a function that removes the listener.
 
-- `connected` fires when the shared EventSource opens.
+- `connected` fires when the shared stream opens.
 - `attached` fires each time the server confirms attachment, after tail sampling and any replay on that connection. Register the listener before joining channels if you need the first notification.
 - `disconnected` fires when a shared transport or authorization attempt fails and enters backoff. Leaving the last channel, having every topic denied, exceeding the URL budget, and closing the client do not fire this event.
 - `unauthorized` fires as `(status, channelName)` for each denied private channel. The name is the one passed to `murmur.private()`. Register `murmur.private(name).error(callback)` to receive the numeric status for just that channel.
-- `error` receives an `Error` if the shared subscription URL exceeds the request budget or the server announces an unexpected protocol. The first protocol mismatch is reported once and the client continues.
+- `error` receives an `Error` if the EventSource URL exceeds the request budget, the fetch opening request receives 400 or 413, or the server announces an unexpected protocol. The first protocol mismatch is reported once and the client continues.
 - `gap` fires when the server reports a gap in [replay](./wire-protocol.md#replay). Refresh any state that depends on the missing events.
 
 ## Attachment and replay
@@ -69,7 +69,9 @@ murmur.private('orders.42').listen('OrderShipped', order => updateOrder(order))
 
 ### Channels joined on an open connection
 
-On attempts with a cursor, the client sends a pending topic as `fresh` until the server acknowledges it with `murmur.attached`. A fresh topic starts strictly after the sampled log tail. After attachment, the topic participates in ordinary replay and can receive retained events from an outage. Pending joins are tracked by wire topic, so leaving one alias preserves attachment while another alias remains joined.
+When the stream announces a control credential and fetch is available, the client joins and leaves on the open stream. A join is confirmed once the server accepts it and the stream cursor reaches the position in the reply, if one was supplied. If a membership change cannot be applied live, the client reconnects with the desired channels. Leaving the last channel closes the connection. See [change subscriptions](./wire-protocol.md#change-subscriptions).
+
+On reconnect attempts with a cursor, the client sends a pending topic as `fresh` until the server acknowledges it with `murmur.attached`. A fresh topic starts strictly after the sampled log tail. After attachment, the topic participates in ordinary replay and can receive retained events from an outage. Pending joins are tracked by wire topic, so leaving one alias preserves attachment while another alias remains joined.
 
 ### Connections without a cursor
 
@@ -77,13 +79,25 @@ A cursorless connection skips replay of stored history. Before the attach marker
 
 ## Reconnection
 
-The first retry uses `retryMs` as its base delay. For consecutive failures after the first, the base delay doubles up to `maxRetryMs`. Each retry adds random jitter of up to `retryJitter` times its base delay. The attach marker resets the retry sequence. An EventSource that opens and then ends before attachment counts as a failed attempt. Native EventSource handles SSE `retry:` hints internally, so Murmur's replacement connections use the configured retry settings.
+The first retry uses `retryMs` as its base delay. For consecutive failures after the first, the base delay doubles up to `maxRetryMs`. Each retry adds random jitter of up to `retryJitter` times its base delay. The attach marker resets the retry sequence. A stream that opens and then ends before attachment counts as a failed attempt. Native EventSource handles SSE `retry:` hints internally, so Murmur's replacement connections use the configured retry settings.
 
-Each retry opens a new EventSource with the current cursor, credentials, and pending joins. If the stream ends before the attach marker, the retry uses the client's backoff and the unacknowledged joins remain pending. A numbered attach marker or a numbered heartbeat after attachment replaces the saved cursor even when its ID is lower. Heartbeats stay out of application callbacks and event counts.
+Each retry opens a new stream with the current cursor, credentials, and pending joins. If the stream ends before the attach marker, the retry uses the client's backoff and the unacknowledged joins remain pending. A numbered attach marker or a numbered heartbeat after attachment replaces the saved cursor even when its ID is lower. Heartbeats stay out of application callbacks and event counts.
+
+### Transport selection
+
+The shared connection uses `transport: 'auto'` by default. It starts with fetch when fetch, ReadableStream, TextDecoder, and AbortController are available. Supplying an `EventSource` constructor makes auto mode use EventSource. Set `transport: 'fetch'` or `transport: 'eventsource'` to select explicitly. Independent streams opened with `murmur.stream(url)` use EventSource.
+
+In auto mode, a 404, 405, or explicit origin refusal when opening fetch falls back to EventSource when available. An initial network or stream opening failure can also try EventSource if the URL fits. Auto mode can switch back to fetch on a later attempt when EventSource announces the `post` capability. A 400 or 413 opening a fetch stream stops the attempt and reports an error. For live changes, the client waits on 429, can retry a stale revision or refresh an invalid token, and reconnects when it cannot apply a required membership change.
+
+### Stream liveness
+
+Heartbeats and received stream events reset the inactivity deadline. The default watchdog is twice the advertised heartbeat interval plus five seconds. It also applies to independent streams. Against older servers that omit `heartbeat`, the automatic watchdog stays off. A numeric `heartbeatTimeoutMs` enables it there too, but idle SSE comments do not reset it and quiet streams can reconnect.
+
+The shared connection checks its activity when the browser comes online, the document becomes visible, or it receives `pageshow` or document `resume`. On network recovery, a server that advertises its interval can be checked after one interval plus five seconds, or after the configured timeout if it is longer. These signals can skip local backoff while still honoring a server `Retry-After` delay up to `maxRetryMs`. Entering the back/forward cache suspends the stream. Restoring the page reopens it with the retained subscriptions and replay cursor. A numeric `closeWhenHiddenMs` also suspends the shared stream after that long hidden, and it reopens when visible.
 
 ## Sender exclusion
 
-`murmur.socketId()` returns the shared connection ID announced by Murmur. It returns `undefined` until that first announcement, which follows the EventSource open event. The client reuses the ID across reconnects.
+`murmur.socketId()` returns the shared connection ID announced by Murmur. It returns `undefined` until that first announcement, which follows the transport open event. The client reuses the ID across reconnects.
 
 Send the ID as `X-Socket-ID` on Laravel requests that broadcast with [`toOthers()`](./broadcasting.md#exclude-the-sender). Once the ID is available, use either of these forms.
 
@@ -112,8 +126,14 @@ Pass these options to `new Murmur(options)`.
 | `tokenRefreshMarginSeconds` | `number` | `30` | Remaining lifetime a cached token must exceed to be reused, in seconds. Must be finite and non-negative. |
 | `streamMaxFailures` | `number` | `8` | Consecutive attempts without attachment or replay progress before an independent stream expires. Must be an integer of at least 1. |
 | `fetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for the built-in authorization request. |
+| `transport` | `'auto' \| 'fetch' \| 'eventsource'` | `'auto'` | Transport for the shared stream. |
+| `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Allow any added headers in cross-origin preflights. |
+| `subscriptionTimeoutMs` | `number` | `5000` | Positive, finite timeout in milliseconds for a live change request. |
+| `heartbeatTimeoutMs` | `number \| false` | Twice the advertised heartbeat plus 5 seconds | Set a positive, finite inactivity timeout in milliseconds, or use `false` to disable staleness-based reconnects. |
+| `closeWhenHiddenMs` | `number \| false` | `false` | Set a positive, finite delay in milliseconds before suspending the shared connection while hidden. |
+| `lifecycle` | `false` | Enabled | Set to `false` to disable browser network and page lifecycle handling. |
 | `EventSource` | `typeof EventSource` | `globalThis.EventSource` | Constructor used for the shared connection and independent streams. |
-| `withCredentials` | `boolean` | `false` | Set to `true` to pass `{ withCredentials: true }` to `EventSource` for the shared connection and streams. |
+| `withCredentials` | `boolean` | `false` | Set to `true` to include cross-origin credentials on shared stream and live change requests and to set `withCredentials` on independent streams. |
 
 ## Statistics
 
@@ -125,6 +145,9 @@ Pass these options to `new Murmur(options)`.
 | `connections` | `number` | How many times the shared connection opened. |
 | `disconnections` | `number` | Shared connection failures that enter backoff and unexpected drops. |
 | `events` | `number` | Valid data envelopes received on a listened-to shared event name and passed to channel dispatch, once per received event. |
+| `subscriptionChanges` | `number` | Live change requests sent, including retries. |
+| `subscriptionFallbacks` | `number` | Live change failures that triggered a reconnect. |
+| `staleReconnects` | `number` | Shared reconnects triggered by inactivity. |
 | `gaps` | `number` | `murmur.gap` signals received on the shared connection. |
 | `tokenRequests` | `number` | Authorization attempts, including custom authorizer calls and attempts cancelled before completing. Reusing a cached token skips the request. |
 | `tokenFailures` | `number` | Authorization attempts that failed before cancellation, including invalid token responses. An accepted partial grant is a successful request. |

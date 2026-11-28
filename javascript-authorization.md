@@ -29,9 +29,9 @@ const murmur = new Murmur({
 })
 ```
 
-A successful request returns `{ token, expires_at }`, with expiry in Unix seconds. The client caches credentials by private channel and normally refreshes them when their remaining lifetime reaches `tokenRefreshMarginSeconds` or less on a new attempt. Leaving a topic drops its cached credentials.
+A successful request returns `{ token, expires_at }`, with expiry in Unix seconds. The client caches credentials by private channel and normally refreshes them when their remaining lifetime reaches `tokenRefreshMarginSeconds` or less. When live changes are available, the client refreshes credentials before expiry and sends the new tokens on the open stream. Leaving a topic drops its cached credentials.
 
-The client counts SSE failures before the EventSource opens when the attempt sent credentials and the failure either reports HTTP 401 or 403 or exposes no status. Native EventSource does not expose HTTP status. The client drops the credentials sent on the second, fourth, eighth, and subsequent power-of-two failures. If the first counted failure exposes 401 or 403, the client drops credentials immediately and then on the fourth, eighth, and subsequent power-of-two failures. Known failures with other statuses leave this count and the cache unchanged. An attach marker resets the schedule. The normal expiry margin still applies on every attempt.
+The client counts SSE failures before the shared stream opens when the attempt sent credentials and the failure either reports HTTP 401 or 403 or exposes no status. Native EventSource does not expose HTTP status. An explicit origin refusal does not count as a credential failure. The client drops the credentials sent on the second, fourth, eighth, and subsequent power-of-two failures. If the first counted failure exposes 401 or 403, the client drops credentials immediately and then on the fourth, eighth, and subsequent power-of-two failures. Known failures with other statuses leave this count and the cache unchanged. An attach marker resets the schedule. The normal expiry margin still applies on every attempt.
 
 Authorization responses with status 408, 425, or 429 retry with backoff, as do 5xx responses, network errors, and invalid token responses. A valid `Retry-After` header in whole seconds or IMF-fixdate form, such as `Sun, 06 Nov 1994 08:49:37 GMT`, sets a minimum delay for the failed attempt, capped at `maxRetryMs`. Other 4xx responses, including 401, 403, 419, and 422, leave the affected channel out of the shared connection. Call `murmur.reauthorize('orders.42')` to retry a denied channel, call `murmur.reauthorize()` to retry all denied channels, or leave and rejoin the channel.
 
@@ -57,7 +57,7 @@ const murmur = new Murmur({
 })
 ```
 
-The server defaults to 50 topics per connection and has an 8 KiB limit for the request line and headers. The client limits the UTF-8 byte length of the path and query to 6 KiB to reserve room for headers. It checks the largest possible reconnect URL, reserving a 32-character `connection` ID, a `lastEventId` with two 18-digit components, and a `fresh` list containing every topic.
+The fetch transport sends tokens in the JSON body and can renew them on the open stream. The server defaults to 50 topics per connection and limits subscription bodies to 32,768 bytes. The following URL limits apply to EventSource. The server has an 8 KiB limit for the request line and headers. The client limits the UTF-8 byte length of the path and query to 6 KiB to reserve room for headers. It checks the largest possible reconnect URL, reserving a 32-character `connection` ID, a `lastEventId` with two 18-digit components, and a `fresh` list containing every topic.
 
 | Example wire topic | Guaranteed client capacity | Largest reconnect URL path and query |
 | --- | ---: | ---: |
