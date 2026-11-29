@@ -10,6 +10,8 @@ Keep your Laravel broadcast events, `routes/channels.php` authorization callback
 
 Replace the Pusher-compatible browser transport with `@arttecs/murmur`. If your frontend uses Laravel Echo, use the [Murmur Echo connector](./laravel-echo.md). Keep the same Laravel `/broadcasting/auth` route and guards you used with Reverb. Murmur returns a subscription token for the authorized channel.
 
+Keep sending `X-Socket-ID` for Laravel's `toOthers()` and use the value from the Murmur Echo connector. If you enable [tab sharing](./javascript.md#share-one-connection-between-tabs), a server with `tab-exclusion` skips the acting tab while delivering to the others. See [connection planning](./production.md#event-loops-and-connection-limits) when sizing the new server.
+
 ## Configuration mapping
 
 | Setting | Reverb | Murmur |

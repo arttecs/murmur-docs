@@ -46,7 +46,7 @@ Murmur keeps a bounded history, replays it on reconnect, and sends a `murmur.gap
 ## What to plan for
 
 - **`EventSource` cannot set request headers.** A bearer token cannot travel in `Authorization`. EventSource sends Murmur subscription tokens in the query string. The fetch transport sends them in a JSON body. Keep both out of proxy logs. See [subscribe with tokens](./private-channels.md#subscribe-with-tokens) and [Nginx](./production.md#nginx).
-- **HTTP/1.1 allows six connections per origin.** Each open stream uses one of them in every tab of the same browser. Serve the stream over HTTP/2 at your proxy to multiplex them, and prefer one connection that carries many topics. The Murmur client shares [one connection](./javascript.md#channels) across all channels.
+- **HTTP/1.1 allows six connections per origin.** Every open stream uses one slot in the browser’s pool for that origin. Serve the stream over HTTP/2 or HTTP/3 at the proxy to multiplex streams without that limit. The Murmur client uses one connection across channels and can also [share it across tabs](./javascript.md#share-one-connection-between-tabs).
 - **Proxies buffer responses by default.** A buffering proxy holds events until its buffer fills. Disable buffering on the stream route, as in the [nginx example](./production.md#nginx).
 - **Idle connections get closed.** Proxies and load balancers drop connections that stay silent. Murmur sends a heartbeat every 20 seconds by default. Keep `MURMUR_HEARTBEAT` below your proxy's idle timeout.
 - **The server keeps every stream open.** What one open stream costs depends on the server's concurrency model. See [Laravel event streams and Murmur](./laravel-event-streams.md).

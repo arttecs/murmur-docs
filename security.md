@@ -15,6 +15,14 @@ The fetch transport sends subscription tokens in JSON request bodies. GET subscr
 
 With the default relay limits, around 50 open public streams sending changes at the per-stream limit can use one node's outbound relay budget. This causes reconnects and does not itself discard any events. Normal replay and retention rules still apply.
 
+## Shared browser connections
+
+Use [tab sharing](./javascript.md#share-one-connection-between-tabs) only for tabs on the same origin that represent the same authenticated user and authorization context. The leader uses its credentials for all group subscriptions. Use a distinct key for each account or context.
+
+The BroadcastChannel carries subscription requests, stream frames and connection status, presence rosters, authorization outcomes, and whisper messages and results. The leader keeps authorization tokens and the stream control credential local. Treat same-origin scripts as trusted because they can join the channel. A group key identifies a group and provides no access control.
+
+For sender exclusion, read `except_tab` from the top-level SSE envelope. Murmur sets that field when forwarding to a matching connection. A publisher can request exclusion through `except`. Payload fields under `data` have no effect on client filtering.
+
 ## Presence and client events
 
 Every `presence-*` subscription needs an authorized member, including on a server with presence tracking disabled and when a client requests the topic through its public channel API. Older Murmur servers treated the prefix as public. The default authorizer requires a signed token. If you replace it, verify the credential and return the authorized identity in the grant. Only trusted server code should choose the member ID and info.

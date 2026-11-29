@@ -129,11 +129,45 @@ In auto mode, a 404, 405, or explicit origin refusal when opening fetch falls ba
 
 Heartbeats and received stream events reset the inactivity deadline. The default watchdog is twice the advertised heartbeat interval plus five seconds. It also applies to independent streams. Against older servers that omit `heartbeat`, the automatic watchdog stays off. A numeric `heartbeatTimeoutMs` enables it there too, but idle SSE comments do not reset it and quiet streams can reconnect.
 
-The shared connection checks its activity when the browser comes online, the document becomes visible, or it receives `pageshow` or document `resume`. On network recovery, a server that advertises its interval can be checked after one interval plus five seconds, or after the configured timeout if it is longer. These signals can skip local backoff while still honoring a server `Retry-After` delay up to `maxRetryMs`. Entering the back/forward cache suspends the stream. Restoring the page reopens it with the retained subscriptions and replay cursor. A numeric `closeWhenHiddenMs` also suspends the shared stream after that long hidden, and it reopens when visible.
+The shared connection checks its activity when the browser comes online, the document becomes visible, or it receives `pageshow` or document `resume`. On network recovery, a server that advertises its interval can be checked after one interval plus five seconds, or after the configured timeout if it is longer. These signals can skip local backoff while still honoring a server `Retry-After` delay up to `maxRetryMs`. Entering the back/forward cache suspends the stream. Restoring the page reopens it with the retained subscriptions and replay cursor. A numeric `closeWhenHiddenMs` also suspends the shared stream after that long hidden, and it reopens when visible. When sharing across tabs, the delay starts when all participating tabs are hidden.
+
+## Share one connection between tabs
+
+Browsers typically allow six HTTP/1.1 connections per origin. Each tab with its own Murmur client can hold one connection open. Set `shareAcrossTabs: true` to let tabs share one stream.
+
+```js
+import { Murmur } from '@arttecs/murmur'
+
+const murmur = new Murmur({
+  url: 'https://events.example.com/sse',
+  authEndpoint: '/broadcasting/auth',
+  shareAcrossTabs: true,
+})
+```
+
+Sharing requires a browser document with Web Locks and BroadcastChannel, which requires a secure context for Web Locks. When sharing is unavailable, each client opens its own stream. Tabs must be on the same origin. Workers and the independent streams opened by `murmur.stream(url)` are outside the group.
+
+By default the key is derived from the resolved stream URL, resolved auth endpoint, and namespace. Share a key only between tabs for the same authenticated user and authorization context. Set `shareAcrossTabs: { key: 'account-123' }` to group those tabs explicitly. An explicit key replaces the derived key, so use different keys for different users, endpoints, or authorization contexts. Keep credentials out of the key. See [security](./security.md#shared-browser-connections).
+
+One tab acts as leader and subscribes to the union of the group's topics. It authorizes private and presence topics with its own credentials, renews tokens, changes subscriptions, and posts whispers. It shares frames and subscription outcomes with followers. Each tab keeps its own listeners, presence roster, and replay cursor. After the server accepts a whisper, the leader also delivers it locally to the other tabs. This local delivery has no member metadata.
+
+### Leader takeover
+
+Another tab can take over when the leader closes, crashes, or suspends on a document `freeze` event or on entry to the back/forward cache. A follower probes a silent leader after `heartbeatTimeoutMs`. By default it waits twice the announced heartbeat interval plus five seconds, or five seconds when no interval is known. If the leader stays silent for a further 100 to 349 milliseconds, a follower can take over. Set `heartbeatTimeoutMs: false` to disable this watchdog. A frozen leader may keep its old stream open until it runs again or the browser closes it. The replacement retries like any new connection if the server is at capacity.
+
+On takeover the leader allows 150 milliseconds to collect peer cursors, then opens a stream from the oldest available cursor among participating tabs. The server can replay retained events within its replay limits. Each tab discards numbered frames at or before its own cursor. The leader carries forward recorded authorization denials for topics still wanted, unless reauthorization was requested during the handoff. Tabs keep their rosters during the handoff and receive presence state from the replacement stream. A self-excluded event published just before takeover can reach the acting tab on replay if that tab had yet to advance its cursor past the event. The exclusion names the previous connection ID.
+
+### Tabs that disappear or return
+
+Each participating tab holds its own Web Lock. The leader checks the locks about once per second and again at takeover to remove vanished peers. With lock enumeration, delayed background timers do not make a tab expire. Without enumeration, tabs announce about once per second and expire after more than eight seconds of silence if last seen visible, or 90 seconds if last seen hidden. Browser timer throttling can also delay a background leader's watchdog. A visible follower can still probe and replace a silent leader.
+
+A returning tab can catch up from the leader's buffer of up to 256 numbered frames and 512 KiB of estimated frame data. If its cursor is outside the available history or the leader stopped covering one of its topics, only that tab receives a `gap` notification and can refetch its data. Whispers have no replay.
+
+With browser lifecycle handling enabled, `closeWhenHiddenMs` suspends the group stream only after all participating tabs have been hidden for the configured delay. It resumes when a tab becomes visible. Tabs entering the back/forward cache leave the group temporarily and rejoin on restore with their retained subscriptions and cursors.
 
 ## Sender exclusion
 
-`murmur.socketId()` returns the shared connection ID announced by Murmur. It returns `undefined` until that first announcement, which follows the transport open event. The client reuses the ID across reconnects.
+`murmur.socketId()` returns a socket ID based on the connection ID announced by Murmur. It returns `undefined` until that first announcement, which follows the transport open event. The client reuses the connection ID across reconnects. With tab sharing and the `tab-exclusion` capability, `socketId()` appends a tab suffix. Laravel's `toOthers()` then skips only the acting tab. On an older server, each tab returns the bare connection ID and `toOthers()` skips the whole group.
 
 Send the ID as `X-Socket-ID` on Laravel requests that broadcast with [`toOthers()`](./broadcasting.md#exclude-the-sender). Once the ID is available, use either of these forms.
 
@@ -166,6 +200,7 @@ Pass these options to `new Murmur(options)`.
 | `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Murmur's preflight allows only `Authorization`, `Content-Type`, and `Last-Event-ID`; answer `OPTIONS` at the proxy to allow other headers. |
 | `subscriptionTimeoutMs` | `number` | `5000` | Positive, finite timeout in milliseconds for a live change request. |
 | `heartbeatTimeoutMs` | `number \| false` | Twice the advertised heartbeat plus 5 seconds | Set a positive, finite inactivity timeout in milliseconds, or use `false` to disable staleness-based reconnects. |
+| `shareAcrossTabs` | `boolean \| { key?: string }` | `false` | Share one channel stream across same-origin tabs. |
 | `closeWhenHiddenMs` | `number \| false` | `false` | Set a positive, finite delay in milliseconds before suspending the shared connection while hidden. |
 | `lifecycle` | `false` | Enabled | Set to `false` to disable browser network and page lifecycle handling. `closeWhenHiddenMs` then has no effect. |
 | `EventSource` | `typeof EventSource` | `globalThis.EventSource` | Constructor used for the shared connection and independent streams. |
@@ -191,6 +226,8 @@ Pass these options to `new Murmur(options)`.
 | `presenceChannels` | `number` | Currently joined presence channels. |
 | `streams` | `number` | Independent streams that have started and have yet to close, including streams waiting to retry. |
 | `lastEventId` | `string \| undefined` | Shared replay cursor. It tracks IDs from attach markers, listened-to data events, and numbered heartbeats after attachment. |
+| `sharing` | `off`, `unsupported`, `leader`, or `follower` | Whether tab sharing is disabled, unavailable, or active in the given role. |
+| `tabs` | `number \| undefined` | Group size including the leader. Only present on the leader. |
 | `connectionId` | `string \| undefined` | The most recently announced ID of the shared connection. |
 | `lastEventAt` | `number \| undefined` | `Date.now()` when the last valid shared data event was received. |
 

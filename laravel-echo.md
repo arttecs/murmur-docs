@@ -68,7 +68,7 @@ const echo = new Echo<'function'>({ broadcaster: MurmurConnector, ...options } a
 
 ## Channels and listeners
 
-Laravel Echo 2.6.3's axios, Vue, jQuery, and Turbo interceptors send the announced ID as `X-Socket-ID` once it is available. Before the first announcement, `echo.socketId()` returns an empty string. The first three interceptors skip the header in that case, while Turbo sends an empty header value.
+Laravel Echo 2.6.3's axios, Vue, jQuery, and Turbo interceptors send the current socket ID as `X-Socket-ID` once it is available. Pass `shareAcrossTabs: true` or `shareAcrossTabs: { key: 'account-123' }` to Echo to [share the channel stream across tabs](./javascript.md#share-one-connection-between-tabs). `echo.socketId()` includes the local tab suffix when the server advertises `tab-exclusion`. When using a custom fetch interceptor, read it on each request to use the current leader's connection ID. Before the first announcement, `echo.socketId()` returns an empty string. The first three interceptors skip the header in that case, while Turbo sends an empty header value.
 
 Public, private, and presence channels and Laravel broadcast notifications share one SSE connection. Event names follow Echo's formatter. For example, `Sub.OrderShipped` resolves to `App\Events\Sub\OrderShipped`, while `.order.shipped` listens for the literal `order.shipped`. An initial backslash also marks a literal event name.
 
@@ -77,7 +77,7 @@ Public, private, and presence channels and Laravel broadcast notifications share
 - On a private or presence channel, `error(callback)` receives that channel's numeric authorization denial status. Other authorized and public channels remain eligible for the shared connection. Retry a denied channel through `echo.connector.murmur.reauthorize(name)` or by leaving and rejoining it.
 - `leave('orders.1')` leaves public, private, and presence variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` and `presence-` prefixes identify topics that require authorization.
 - `echo.connector.murmur` exposes the underlying client for statistics, streams, and replay gaps. In TypeScript, read `echo.connector` into an `unknown` variable and narrow it with `instanceof MurmurConnector` to access the typed client.
-- `echo.disconnect()` closes the shared connection, cancels retries, and closes independent streams. Call `echo.connect()` to create a fresh connector, then rejoin the channels you need.
+- `echo.disconnect()` disconnects this client and closes its independent streams. When sharing across tabs, remaining tabs can keep using the group and elect a new leader if needed. Call `echo.connect()` to create a fresh connector, then rejoin the channels you need.
 
 Echo can join, leave, and renew private and presence tokens on the open stream when live changes are available. A channel's subscribed callback waits for confirmation on the stream. See [attachment and replay](./javascript.md#attachment-and-replay).
 

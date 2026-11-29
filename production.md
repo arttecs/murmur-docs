@@ -20,6 +20,8 @@ The limits are listed under [server settings](./configuration.md#server). To ser
 > [!NOTE]
 > `react/event-loop` 1.6.0 calls `@uv_timer_stop()` on one-shot timers that have already fired, and `ext-uv` (seen with 0.3.1) raises a notice that the `@` operator silences. Pest's printer still lists suppressed notices, so test runs on `ext-uv` report them even though they pass. The same extension lets a timer cancelled after it is due still run. Murmur ignores those callbacks and repeats periodic work with one-shot timers, so the suppressed notice is raised on every heartbeat, lag sample, and worker tick.
 
+With [tab sharing](./javascript.md#share-one-connection-between-tabs), one active group generally uses one SSE connection instead of one per subscribed tab. Size `server.max_connections` for active groups, unshared clients and independent streams, with room for reconnects and temporary overlap during takeover. Browser-facing HTTP/2 or HTTP/3 at the proxy removes the six-connection HTTP/1.1 limit even without sharing. Sharing can still reduce upstream connections, file descriptor use, and per-stream buffers when users open many tabs.
+
 ## Connection bursts
 
 After a deploy or a network interruption, many clients reconnect within the same second. Connections wait in the kernel's listen queue until the server accepts them, and a full queue makes clients retry after a delay of a second or more.

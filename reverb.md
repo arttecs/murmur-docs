@@ -124,7 +124,7 @@ export const murmur = new Echo({
 
 ### Send the right socket ID
 
-`toOthers()` excludes the connection named in the request's `X-Socket-ID` header, and that ID has to belong to the server that delivers the event. Each Echo instance installs request interceptors that set this header on axios, Vue, jQuery, and Turbo requests, so two instances overwrite each other.
+`toOthers()` uses the request's `X-Socket-ID` header. Send the socket ID from the server that delivers the event. Murmur supports [tab-suffixed socket IDs](./broadcasting.md#exclude-the-sender) for shared streams. Each Echo instance installs request interceptors that set this header on axios, Vue, jQuery, and Turbo requests, so two instances overwrite each other.
 
 If only one connection broadcasts with `toOthers()`, pass `withoutInterceptors: true` to the other Echo instance. If both do, pass it to both instances and set the header on each request with the ID of the instance that receives the broadcast.
 
@@ -132,6 +132,6 @@ If only one connection broadcasts with `toOthers()`, pass `withoutInterceptors: 
 axios.post('/orders/42/ship', {}, { headers: { 'X-Socket-ID': murmur.socketId() } })
 ```
 
-Murmur ignores a socket ID that is not one of its [connection IDs](./broadcasting.md#exclude-the-sender). A Murmur broadcast that arrives with a Reverb socket ID is delivered to every subscriber, including the sender.
+Murmur ignores a socket ID that does not follow its [socket ID format](./wire-protocol.md#sender-exclusion). A Murmur broadcast that arrives with a Reverb socket ID is delivered to every subscriber, including the sender.
 
 If your application uses none of the Reverb features above and you prefer to run one server, [Migrating from Laravel Reverb](./migrate-from-reverb.md) describes that option.
