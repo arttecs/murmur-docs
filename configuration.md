@@ -25,6 +25,7 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | --- | --- | --- | --- |
 | `server.host` | `MURMUR_HOST` | `127.0.0.1` | Address to bind. Change this to accept traffic from another host. |
 | `server.port` | `MURMUR_PORT` | `8080` | TCP port to listen on. Change this if the default port is in use. |
+| `server.workers` | `MURMUR_WORKERS` | `1` | Server processes sharing the port, from 1 to 64. `murmur:serve --workers=N` overrides it. See [Several workers on one port](./production.md#several-workers-on-one-port). |
 | `server.backlog` | `MURMUR_BACKLOG` | `4096` | Listen backlog, from 1 to 65535. The kernel caps it at `net.core.somaxconn` on Linux or `kern.ipc.somaxconn` on macOS. |
 | `server.gc_interval` | `MURMUR_GC_INTERVAL` | `300.0` | Seconds between cycle collections in `murmur:serve`, at least 1. Set to `0` to keep PHP's automatic collector. |
 | `server.heartbeat` | `MURMUR_HEARTBEAT` | `20.0` | Seconds between SSE heartbeats. Keep this below the proxy idle timeout. |

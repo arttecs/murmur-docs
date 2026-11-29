@@ -18,6 +18,14 @@ Events implementing `ShouldBroadcast` publish to their Laravel channel names as 
 
 A broadcast to several channels is sent as one publish request, and a channel listed twice is published once. To publish directly to several topics, call `Murmur::publishToTopics(['private-orders.42', 'private-users.7'], 'shipped', $data)`. With the `http` driver, the server validates the whole list before publishing any of it. Laravel splits a list longer than `server.max_topics_per_publish`, or one whose request exceeds `server.max_payload_bytes`, into several requests, and an earlier request stays published if a later one fails.
 
+A failed publish throws `PublishFailed`. Before retrying, ask the exception what happened:
+
+| Method | Meaning |
+| --- | --- |
+| `isSafeToRetry()` | The server did not publish anything from this call. Retrying the whole call cannot duplicate an event. |
+| `hasUnknownOutcome()` | The request may have been published before the reply was lost, for example on a timeout. Retrying can deliver the event twice. |
+| `acceptedTopics()` | Topics already published by earlier requests of a split call. Retry only the remaining topics. |
+
 Configure [private channel authorization](./private-channels.md) for any `PrivateChannel`. Subscribe from the browser with the [JavaScript client](./javascript.md) or the [Laravel Echo connector](./laravel-echo.md), and assert broadcasts in tests with [`Murmur::fake()`](./testing.md).
 
 ## Exclude the sender

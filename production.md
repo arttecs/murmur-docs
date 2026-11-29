@@ -40,6 +40,31 @@ PHP's automatic cycle collector scans the objects of every open connection each 
 
 A custom authorizer, driver, or log listener that runs in the server process can create cycles, which then stay in memory until the next collection. Watch [`murmur_gc_collected_cycles_total`](./metrics.md#metric-names): a counter that keeps growing means some code in the process creates cycles, and a shorter interval bounds the memory they hold.
 
+## Several workers on one port
+
+One PHP process uses one CPU core. To use more, start several server processes on the same port:
+
+```bash
+php artisan murmur:serve --workers=4
+```
+
+Set `MURMUR_WORKERS` to configure it without the option. The value ranges from 1 to 64 and defaults to 1. A supervisor process starts the workers, restarts one that exits or stops responding, forwards `SIGTERM` and `SIGINT` for a graceful shutdown, and exits with an error if no worker becomes ready within 60 seconds. Keep running one `murmur:serve` under your process manager: it now manages the workers itself.
+
+Several workers require `ext-pcntl` and a fixed port. On Linux the kernel balances new connections between the workers. Other operating systems accept the option but do not balance connections, so use it there only for development.
+
+Size the limits per process. `server.max_connections`, `server.max_sockets`, and `server.max_buffer_bytes` apply to each worker, so four workers with the default limit accept up to 3,600 SSE connections. PHP options passed on the command line with `php -d` do not reach the workers. Set `memory_limit` and extensions such as `ext-ev` in `php.ini`.
+
+Both drivers support several workers:
+
+| Driver | How workers share events | Notes |
+| --- | --- | --- |
+| `redis` | Every worker reads the same Redis stream. | Live subscription changes need a subscription relay, as with [several nodes](./redis.md). Presence and client events work across workers. |
+| `http` | The supervisor assigns event IDs and replicates each publish to every worker. | Every worker keeps a full copy of the retained history, so memory for `server.log_size` events is used once per worker. Presence channels deliver events without the member list, and the server refuses to start with `MURMUR_CLIENT_EVENTS` enabled. Use the Redis driver for either feature. |
+
+With metrics snapshots or the lifecycle worker enabled, each worker reports as `<node>:<index>`.
+
+In the package's benchmark on one machine, with 12,000 subscribers on one topic receiving 30 events per second, a single process delivered with a median latency of 0.4 to 0.8 seconds on the `redis` driver and fell behind on the `http` driver. Four workers delivered with a median latency under 20 ms and a 99th percentile under 55 ms. Eight workers reached a median of 12 ms and a 99th percentile of 20 ms. Measure with your own payloads and hardware before sizing.
+
 ## Health and readiness
 
 Use `GET /health` for liveness. It returns HTTP 200 with `"status":"ok"` and the current number of SSE subscriptions in `connections`. Use `GET /ready` to decide where to route new subscriptions. It returns HTTP 200 with `{"status":"ready"}` while the listener and live log are ready, and 503 with `{"status":"unavailable"}` when the live log is unavailable or the server is draining. A Redis-backed server starts listening after it can resolve its starting cursor.

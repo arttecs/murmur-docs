@@ -198,8 +198,12 @@ The raw body may be at most `server.max_payload_bytes` bytes, 65536 by default, 
 | 413 | Body above the byte limit. |
 | 422 | A malformed body, including invalid JSON, topic, topic list, event name, or excluded connection ID, or a reserved `murmur.` event name other than `murmur.end`. Nothing is appended. |
 | 404 | HTTP publishing is unavailable on this server, including with the Redis driver. |
+| 503 | Only with [several workers](./production.md#several-workers-on-one-port). The publish was not appended. Retrying is safe. |
+| 504 | Only with several workers. The worker stopped waiting for the supervisor's answer. The publish may have been appended, so a retry can duplicate it. |
 
 A 422 for an invalid payload carries `X-Murmur-Publish-Topics` with the server's topic limit. A server from before `topics` existed answers 422 without that header, which is how a publisher tells the two apart.
+
+With several workers, a publisher can send `X-Murmur-Publish-Timeout` with its total request deadline in milliseconds, as an integer from 100 to 5000. The worker then answers 503 or 504 before the publisher gives up, which keeps the outcome known whenever possible. The server ignores other values and uses its own deadline. The Laravel HTTP publisher sends the header when `http.timeout` is at most 5 seconds.
 
 A route failure can return 500. Publish error responses have empty bodies at the Murmur route level. The HTTP parser and intermediaries may produce their own responses.
 
