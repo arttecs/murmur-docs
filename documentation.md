@@ -11,6 +11,7 @@
 - ## Build with Murmur
     - [Laravel broadcasting](./broadcasting.md)
     - [Private channels and authorization](./private-channels.md)
+    - [Presence channels](./presence-channels.md)
     - [Streams](./streams.md)
     - [JavaScript client](./javascript.md)
     - [JavaScript authorization](./javascript-authorization.md)

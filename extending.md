@@ -41,7 +41,20 @@ Select a registered transport with `MURMUR_DRIVER`, as listed under [transport a
 
 The subscription authorizer factory builds an object when `murmur:serve` creates the server. Its `authorize(?string $token, array $topics)` method runs in that server process's event loop and must be non-blocking. It receives the requested topics and one distinct token at a time, or `null` when the request contains no token. Cache or bound authorization I/O for up to `server.max_topics_per_connection` calls per request. Resolve a ReactPHP promise with an immutable `Server\Auth\Grant` containing a list of valid topic names and a positive Unix expiry in seconds. Reject with `Exceptions\InvalidToken` for invalid credentials. The server checks whether the grants cover each requested private topic. Use a token format without commas. With no custom factory, the server verifies Murmur's HS256 JWTs. Laravel's broadcasting endpoint, `Murmur::token()`, and private stream URLs still issue Murmur JWTs, so configure clients and the authorizer to use compatible credentials.
 
-For a live change without tokens, the server calls the authorizer once with `null` and the requested public topics, if any. It checks private topics against unexpired grants already held on the stream.
+For a live change without tokens, the server calls the authorizer once with `null` and the requested public topics, if any. It checks private and presence topics against unexpired grants already held on the stream.
+
+For a presence topic, the grant must include a valid member. After verifying the credential and access, resolve the promise with a grant such as this one.
+
+```php
+use Arttecs\Murmur\Server\Auth\Grant;
+use Arttecs\Murmur\Server\Auth\Member;
+
+return \React\Promise\resolve(
+    new Grant(['presence-room'], $expiresAt, new Member($userId, ['name' => $name])),
+);
+```
+
+Use a string for `$userId`, and treat it as stable for the lifetime of the subscription. The server enforces the [member limits](./security.md#presence-and-client-events).
 
 ## Implement a subscription relay
 
@@ -53,6 +66,8 @@ Implement `Contracts\SubscriptionRelay` to deliver changes between server nodes.
 - `close()` stops delivery, resolves pending sends with `null`, and releases resources. Repeated calls are safe.
 
 Murmur authenticates relay messages. Keep write access to the transport restricted to trusted parties. Extend `Testing\SubscriptionRelayConformanceTestCase` and implement `makeRelay(): SubscriptionRelay` to check your relay against the package contract.
+
+With client events enabled, a custom relay requires Redis fan-out. Forwarded whispers share the custom transport with subscription changes. Preserve the signed request and reply messages and their deadlines.
 
 ## Test a custom event log
 

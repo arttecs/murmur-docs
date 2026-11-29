@@ -15,6 +15,16 @@ The fetch transport sends subscription tokens in JSON request bodies. GET subscr
 
 With the default relay limits, around 50 open public streams sending changes at the per-stream limit can use one node's outbound relay budget. This causes reconnects and does not itself discard any events. Normal replay and retention rules still apply.
 
+## Presence and client events
+
+Every `presence-*` subscription needs an authorized member, including on a server with presence tracking disabled and when a client requests the topic through its public channel API. Older Murmur servers treated the prefix as public. The default authorizer requires a signed token. If you replace it, verify the credential and return the authorized identity in the grant. Only trusted server code should choose the member ID and info.
+
+A member claim contains only `id` and optional `info`. The ID must be valid UTF-8, 1–128 bytes, without Unicode control characters. The JSON decoder uses a depth limit of 32 for members. The byte limit applies to the encoded claim, including the ID. Event names under `murmur.presence.*` are reserved. Restrict direct Redis writes to trusted processes. The Redis reader accepts internal presence transitions from the stream.
+
+A whisper requires the stream's control credential and current token coverage for the subscribed private or presence topic. Keep the header out of logs. The server creates the outer `whisper: true` marker and derives `member` from the stream's verified grant. A publisher can use a `client-` event name for a normal broadcast, with its payload nested in `data`. The prefix is a naming convention. The server-set envelope distinguishes whispers.
+
+Separate budgets limit each stream, accepted sends per owner node, forwarded sends per entry node, and forwarded request admission per sending node on the built-in Redis relay. Forwarding also rate-limits by stream at the entry node. See [configuration](./configuration.md#presence-and-client-events) and [Redis client events](./redis.md#client-events).
+
 ## Supported Versions
 
 Murmur has not reached 1.0. Security fixes are released for the latest minor version only.

@@ -16,7 +16,7 @@ npm install @arttecs/murmur laravel-echo@^2.6.3
 
 ## Channels
 
-Create a client with your Murmur server's SSE endpoint. Public and private channels share one connection, which keeps the page within the browser's [connection limit](./server-sent-events.md#what-to-plan-for).
+Create a client with your Murmur server's SSE endpoint. Public, private, and presence channels share one connection, which keeps the page within the browser's [connection limit](./server-sent-events.md#what-to-plan-for).
 
 ```js
 import { Murmur } from '@arttecs/murmur'
@@ -34,6 +34,24 @@ murmur.private('orders.42')
 
 Joining or leaving a channel updates the open stream when live changes are available, and otherwise reconnects with the current topics and replay cursor. `news.stopListening('.updated')` removes the callbacks for that event. `murmur.leave('orders.42')` leaves channels joined under that name. `murmur.close()` closes the channel connection and all streams created by the client, and cancels their retries.
 
+## Presence channels
+
+Join with the same [authorization configuration](./javascript-authorization.md) as for private channels. The Laravel endpoint issues a [signed member token](./presence-channels.md).
+
+```js
+const room = murmur.presence('room')
+room.here(members => console.log(members))
+  .joining(member => console.log('joined', member))
+  .leaving(member => console.log('left', member))
+  .presenceError(({ reason }) => console.log(reason))
+
+const current = room.members()
+```
+
+Members have a string `id` and optional `info`. Until the first complete snapshot, `members()` returns an empty array. The first snapshot fires `here`. A handler registered after initialization receives a copy of the current list on a microtask. Subsequent snapshots and live transitions emit `joining` and `leaving` for changes. Updated info for an existing ID emits `leaving` with the old member, followed by `joining` with the new member.
+
+`presenceError` reports `full` when the member limit blocks a join and `unavailable` when the server needs to retry. Both preserve the current list. A server without member tracking reports `unsupported` once per channel instance. Ordinary broadcasts continue, and the last list stays frozen until a capable server sends a snapshot. Use `murmur.leave('room')` to leave all variants of that channel name and clear the presence list and retained transitions.
+
 ## Event names
 
 The default namespace is `App.Events`. The client resolves `OrderShipped` to `App\Events\OrderShipped`, converting namespace dots to backslashes. Set `namespace` to use a different namespace. Prefix an event name with a dot to use the literal name. For example, `.updated` listens for `updated`.
@@ -50,6 +68,24 @@ Use `murmur.on(event, callback)` to listen for these client events. It returns a
 - `unauthorized` fires as `(status, channelName)` for each denied private channel. The name is the one passed to `murmur.private()`. Register `murmur.private(name).error(callback)` to receive the numeric status for just that channel.
 - `error` receives an `Error` if the EventSource URL exceeds the request budget, the fetch opening request receives 400 or 413, or the server announces an unexpected protocol. The first protocol mismatch is reported once and the client continues.
 - `gap` fires when the server reports a gap in [replay](./wire-protocol.md#replay). Refresh any state that depends on the missing events.
+
+## Send and receive whispers
+
+On a private or presence channel, register a listener and send after attachment.
+
+```js
+room.listenForWhisper('typing', (data, { member }) => {
+  console.log(data, member)
+})
+const accepted = await room.whisper('typing', { active: true })
+room.stopListeningForWhisper('typing')
+```
+
+`member` is the sender's signed member ID when supplied by the server. The native client adds `client-` only when absent. Ordinary listeners and whisper listeners receive their respective frames even when they use the same wire name.
+
+`whisper()` resolves to `true` for HTTP 202, and to `false` when the capability is absent, the send fails, or a newer payload supersedes the pending one. Each channel and event name can have one request in flight and one pending payload. A failed send keeps the stream open. On public channels `whisper()` and `listenForWhisper()` throw `TypeError`.
+
+Both transports use the [whisper endpoint](./wire-protocol.md#send-a-whisper). Whispers refresh stream activity and are excluded from `stats().events`.
 
 ## Attachment and replay
 
@@ -118,7 +154,7 @@ Pass these options to `new Murmur(options)`.
 | `url` | `string` | Required | SSE endpoint for the shared channel connection. |
 | `authEndpoint` | `string` | `'/broadcasting/auth'` | Endpoint used by the built-in authorization request. |
 | `auth` | `AuthOptions` | `undefined` | Headers and credentials for the built-in authorization request. |
-| `authorizer` | `Authorizer` | `undefined` | Function that issues one or more tokens for private topics in place of the built-in request. |
+| `authorizer` | `Authorizer` | `undefined` | Function that issues one or more tokens for private or presence topics in place of the built-in request. |
 | `namespace` | `string` | `'App.Events'` | Dotted namespace for unqualified channel event names. |
 | `retryMs` | `number` | `3000` | Base delay before the first retry, in milliseconds. Must be finite and greater than zero. |
 | `maxRetryMs` | `number` | `30000`, or `retryMs` when that is larger | Cap on the base retry delay before jitter, in milliseconds. Must be finite and at least `retryMs`. |
@@ -165,3 +201,5 @@ murmur.on('disconnected', () => {
 ```
 
 For private channels, see [JavaScript authorization](./javascript-authorization.md). For independent connections, see [streams](./streams.md). If your application already uses Laravel Echo, use the [Echo connector](./laravel-echo.md).
+
+`stats().presenceChannels` counts currently joined presence channel instances.

@@ -6,7 +6,9 @@ Authorize private SSE channels with Laravel broadcasting guards, issue subscript
 
 Register Laravel's broadcasting routes with `php artisan install:broadcasting`, `withBroadcasting()`, or `Broadcast::routes()`. Define private channel callbacks with `Broadcast::channel()` using patterns such as `orders.{orderId}`. Laravel's route issues Murmur tokens when `murmur` is the default [broadcast connection](./broadcasting.md#configure-the-broadcast-connection). With another default, add a [second authorization route](./reverb.md#authorize-private-channels-on-the-second-connection).
 
-Send an authenticated JSON request to `POST /broadcasting/auth` with `{"channel_name":"private-orders.42"}`. The app's middleware controls credentials. Laravel uses the channel's configured guard and returns `{"token":"<JWT>","expires_at":1710000900}` for an authorized channel or 403 for a denied, missing, invalid, public, or presence channel. Each token covers one channel. An optional `socket_id` is ignored because the token authorizes the channel and the connection ID grants no access.
+Send an authenticated JSON request to `POST /broadcasting/auth` with `{"channel_name":"private-orders.42"}`. The app's middleware controls credentials. Laravel uses the channel's configured guard and returns `{"token":"<JWT>","expires_at":1710000900}` for an authorized channel or 403 for a denied, missing, invalid, or public channel. Each token covers one channel. An optional `socket_id` is ignored because the token authorizes the channel and the connection ID grants no access.
+
+For presence authorization and member tokens, see [Presence channels](./presence-channels.md).
 
 ## Subscribe with tokens
 

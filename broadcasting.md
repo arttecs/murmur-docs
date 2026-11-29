@@ -26,3 +26,7 @@ Use Laravel's `broadcast($event)->toOthers()` to skip the sending subscription. 
 
 > [!NOTE]
 > A connection ID grants no access. An authenticated user who can call an application endpoint that broadcasts with `toOthers()` can send another connection's ID in `X-Socket-ID` and hide that one event from that connection in live delivery and replay. Murmur generates IDs from 128 random bits and sends each generated ID only to its owner in `murmur.connected`. The owner then sends it in its own stream URL and Laravel request headers. Proxy and access logs can expose the ID, the same class of risk as a Pusher or Reverb socket ID, so keep it out of your [proxy logs](./production.md#nginx). Clients should reuse only server-issued IDs.
+
+## Broadcast to presence channels
+
+Use Laravel's `Illuminate\Broadcasting\PresenceChannel` in `broadcastOn()`. For example, `new PresenceChannel('room')` publishes to `presence-room`. Register the authorization callback under `room`. See [Presence channels](./presence-channels.md).

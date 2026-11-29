@@ -1,6 +1,6 @@
 # Introduction
 
-Murmur delivers Laravel events over Server-Sent Events (SSE) from a separate ReactPHP process, with private channels and replay on reconnect.
+Murmur delivers Laravel events over Server-Sent Events (SSE) from a separate ReactPHP process, with private and presence channels and replay on reconnect.
 
 Murmur is a ReactPHP Server-Sent Events (SSE) server with a Laravel bridge. An SSE subscription can stay open for minutes or hours. When Laravel serves the stream directly through PHP-FPM, that connection holds a worker for its lifetime. Murmur keeps subscriptions in a separate, long-running process. Laravel publishes events over HTTP or Redis and continues serving requests with its workers available.
 

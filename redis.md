@@ -40,3 +40,19 @@ Murmur uses one global Redis stream for all topics. A subscriber can resume with
 ## Redis Sentinel and Cluster
 
 The server's `clue/redis-react` client connects to one endpoint. It supports `redis://` over TCP, `rediss://` over TLS, and `redis+unix://` for a Unix socket. It supports password-only `AUTH` and database selection through the URI. Redis ACL usernames, Sentinel discovery, and Cluster slot routing and redirects are unsupported by this client. For failover, give Murmur a stable endpoint or proxy that routes to the writable primary and supports blocking stream reads. Configure Laravel's publishing connection to reach the same Redis database. [Client documentation](https://github.com/clue/reactphp-redis/blob/v2.8.0/README.md), [connection source](https://github.com/clue/reactphp-redis/blob/v2.8.0/src/Factory.php), [Redis reply handling](https://github.com/clue/reactphp-redis/blob/v2.8.0/src/StreamingClient.php).
+
+## Presence
+
+All Murmur nodes and workers using the same stream must share the presence settings. Redis stores member records and connection reference counts by topic, with per-node indexes for cleanup. Lua scripts serialize joins and leaves with their stream writes. The first reference creates the member and appends a joined event. Removing the last reference appends a left event. A join samples the snapshot and the log tail in the same script.
+
+Nodes renew their lease and check for dead nodes every 5 seconds. Redis time determines whether a heartbeat is more than 15 seconds old. A surviving node reaps the dead node's entries in batches and appends leave events as member reference counts reach zero. Nodes can refresh their snapshots after reaping changes the membership generation. When the presence store cannot complete a membership operation, the server can report `unavailable` and retry. Membership retries start at 250 milliseconds and double up to 5 seconds. Clients retain their last list until an update arrives.
+
+The full Redis stream key, including Laravel's prefix, must have a nonempty Redis hash tag or contain no braces. With a tag, Murmur reuses it for the presence keys. With no braces, Murmur uses the full stream key as the tag. This puts the stream and all keys touched by presence scripts in the same Redis Cluster slot. The server also checks that the payload limit fits a maximal joined event. Set it to at least the member byte limit plus 411 bytes, or 2,459 bytes with the default member limit.
+
+In addition to event transport permissions, the server's Redis credentials must allow `EVALSHA`, `EVAL`, `TIME`, `XADD`, `XREVRANGE`, `HGET`, `HSET`, `HDEL`, `HGETALL`, `HVALS`, `HLEN`, `HINCRBY`, `SADD`, `SREM`, `SCARD`, `SRANDMEMBER`, `ZADD`, `ZSCORE`, `ZRANGEBYSCORE`, `ZREM`, `HSETNX`, and `EXPIRE` on the applicable keys. See [presence settings](./configuration.md#presence-and-client-events).
+
+## Client events
+
+The entry node forwards a whisper to the stream owner, which checks current authorization and sends the accepted frame through Redis Pub/Sub on `<relay prefix>:whisper`. Each node skips unsubscribed topics and verifies the signed message and topic before local delivery. Keep node clocks synchronized. Nodes discard messages more than 60 seconds old or more than 60 seconds in the future, and report observed clock skew at most once per minute.
+
+The built-in Redis relay uses separate `<relay prefix>:<node>:whisper` channels for forwarded requests and replies, with separate budgets from live subscription changes. The shared fan-out and the forwarding path each cap concurrent pending operations at 1,000. A custom relay carries forwarded whispers on its own transport alongside changes, and still requires the Redis event log for shared fan-out. Give the server Redis Pub/Sub permissions for the whisper channels when enabling client events. Whispers are best effort and have no replay.

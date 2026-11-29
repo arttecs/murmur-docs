@@ -30,7 +30,7 @@ echo.private('orders.1')
   .listen('OrderShipped', event => console.log(event))
 ```
 
-The connector receives events from the `murmur` [broadcast connection](./broadcasting.md) and requests tokens for [private channels](./private-channels.md) from `authEndpoint`.
+The connector receives events from the `murmur` [broadcast connection](./broadcasting.md) and requests tokens from `authEndpoint` for private and presence channels. [Private channels](./private-channels.md) · [Presence channels](./presence-channels.md)
 
 ## Connector options
 
@@ -42,7 +42,7 @@ The connector receives events from the `murmur` [broadcast connection](./broadca
 | `auth.headers`, `auth.credentials` | Headers and Fetch credential mode for the token request. |
 | `csrfToken` | CSRF token to use when `window.Laravel.csrfToken` is empty or absent. |
 | `bearerToken` | A non-empty token sets `Authorization: Bearer <token>`, replacing any supplied authorization header. |
-| `authorizer` | Replaces the built-in token request. Accepts private wire topic names and an abort signal. |
+| `authorizer` | Replaces the built-in token request. Accepts private and presence wire topic names and an abort signal. |
 | `withCredentials` | Sends browser credentials with SSE requests. |
 | `namespace` | Defaults to `App.Events`. Set to `false` to omit the prefix. |
 | `transport`, `streamFetch`, `subscriptionTimeoutMs` | Select and configure the shared transport and live changes as in the [standalone client](./javascript.md#options). |
@@ -70,16 +70,42 @@ const echo = new Echo<'function'>({ broadcaster: MurmurConnector, ...options } a
 
 Laravel Echo 2.6.3's axios, Vue, jQuery, and Turbo interceptors send the announced ID as `X-Socket-ID` once it is available. Before the first announcement, `echo.socketId()` returns an empty string. The first three interceptors skip the header in that case, while Turbo sends an empty header value.
 
-Public channels, private channels, and Laravel broadcast notifications share one SSE connection. Event names follow Echo's formatter. For example, `Sub.OrderShipped` resolves to `App\Events\Sub\OrderShipped`, while `.order.shipped` listens for the literal `order.shipped`. An initial backslash also marks a literal event name.
+Public, private, and presence channels and Laravel broadcast notifications share one SSE connection. Event names follow Echo's formatter. For example, `Sub.OrderShipped` resolves to `App\Events\Sub\OrderShipped`, while `.order.shipped` listens for the literal `order.shipped`. An initial backslash also marks a literal event name.
 
 - `stopListening(event, callback)` removes one callback. Omit the callback to remove all listeners for the event. `stopListeningForNotification(callback)` removes one notification callback.
 - Register `subscribed(callback)` before attachment to receive the initial notification. It fires on the first `murmur.attached` that includes the channel, when a live join is confirmed, and on successful attachment after a connection failure. Joining or leaving another channel preserves the existing channels' subscription state. Wait for this callback before fetching initial state.
 - On a private channel, `error(callback)` receives that channel's numeric authorization denial status. Other authorized and public channels remain eligible for the shared connection. Retry a denied channel through `echo.connector.murmur.reauthorize(name)` or by leaving and rejoining it.
-- `leave('orders.1')` leaves both public and private variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` prefix identifies an authorized topic.
+- `leave('orders.1')` leaves public, private, and presence variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` prefix identifies an authorized topic.
 - `echo.connector.murmur` exposes the underlying client for statistics, streams, and replay gaps. In TypeScript, read `echo.connector` into an `unknown` variable and narrow it with `instanceof MurmurConnector` to access the typed client.
 - `echo.disconnect()` closes the shared connection, cancels retries, and closes independent streams. Call `echo.connect()` to create a fresh connector, then rejoin the channels you need.
 
 Echo can join, leave, and renew private tokens on the open stream when live changes are available. A channel's subscribed callback waits for confirmation on the stream. See [attachment and replay](./javascript.md#attachment-and-replay).
+
+## Presence channels
+
+Use `echo.join('room')` or `echo.connector.presenceChannel('room')` to join `presence-room`. The connector also routes `channel('presence-room')` to the presence channel.
+
+```js
+echo.join('room')
+  .here(users => console.log(users))
+  .joining(user => console.log('joined', user))
+  .leaving(user => console.log('left', user))
+```
+
+Callbacks receive plain-object member info directly when supplied. With no info they receive `{ id }`, and with other JSON values they receive `{ id, info }`. The `here` callback receives an array of these values. Presence failures reach the channel's `error()` callback as `{ reason }`. Leave with `echo.leave('room')` or target only this subscription with `echo.leaveChannel('presence-room')`.
+
+## Client events
+
+Enable [client events](./configuration.md#presence-and-client-events) on the server. Private and presence channels expose chainable `whisper`, `listenForWhisper`, and `stopListeningForWhisper`. Public channels warn once per connector when sending or registering a whisper listener.
+
+```js
+const room = echo.join('room')
+room.listenForWhisper('typing', data => console.log(data))
+room.whisper('typing', { active: true })
+room.stopListeningForWhisper('typing')
+```
+
+Send after attachment. Echo always prepends `client-`, so `whisper('client-x', data)` sends `client-client-x`. Use `listenForWhisper('x', callback)` for whispers, with only the payload passed to the callback. Murmur's `listen('.client-x')` receives only ordinary broadcasts with that name. Pusher and Reverb can deliver client events to a handler bound to that name.
 
 ## Connection status
 
@@ -97,10 +123,7 @@ Echo can join, leave, and renew private tokens on the open stream when live chan
 
 Murmur's Echo connector has these limitations.
 
-- Presence and encrypted private channels throw an unsupported-channel error.
-- Client events are unavailable. `whisper`, `listenForWhisper`, and `stopListeningForWhisper` are chainable no-ops; the first `whisper` or `listenForWhisper` call on a connector prints one console warning.
+- Encrypted private channels throw an unsupported-channel error.
 - Wildcard event listeners are unavailable. Register named events with `listen`.
-
-To keep presence channels and client events, serve them from Laravel Reverb through a [second Echo instance](./reverb.md#create-one-echo-instance-per-server).
 
 `@laravel/echo-react` and `@laravel/echo-vue` 2.6.3 were checked once by hand with the built connector in jsdom using a fake EventSource; that check is not part of this repository's test suite. In both packages, mounted consumers received public events, private events, and notifications. The connection-status hook reached `connected`, and unmounting released the channels and closed the connection.

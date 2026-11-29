@@ -13,7 +13,8 @@ Murmur serves HTTP and [Server-Sent Events (SSE)](./server-sent-events.md). Most
 | `POST /publish` | Publish to a server with HTTP publishing enabled and an in-memory event log. |
 | `GET /health` | Check that the HTTP server is alive. |
 | `GET /ready` | Check that the server is ready to deliver live events. |
-| `POST /broadcasting/auth` | Exchange access to one private channel for a subscription token through Laravel. |
+| `POST /sse/whisper` | Send a client event from an attached stream when enabled. |
+| `POST /broadcasting/auth` | Exchange access to one private or presence channel for a subscription token through Laravel. |
 
 Unrecognized method and path combinations on the SSE server return 404. It serves one request per TCP connection. The default cap is 1000 accepted sockets, including open SSE streams. Additional sockets are closed without a response. Accepted sockets have 10 seconds by default to complete a request before the server closes them. This deadline does not limit the lifetime of a successful SSE response. Invalid or oversized HTTP headers can be rejected by the HTTP parser before a Murmur route runs.
 
@@ -131,20 +132,21 @@ data: {}
 - If replay would exceed `server.max_replay_events` events eligible for delivery (1000 by default) or the encoded replay frames for this recipient would exceed half of `server.max_buffer_bytes`, the server sends the gap and discards the replay batch. It sends the attach marker before continuing with held and live events.
 - If the Redis reader discovers history was trimmed past its cursor, the server sends a gap to live subscribers before delivering retained events or advancing heartbeats past the loss. The reader reads at most 1,000 entries at a time and checks on recovery and before dispatching a batch that reaches the configured log size or 1,000 entries, whichever is smaller. This covers a reader that falls behind while still connected, **provided every publisher trims the stream with the same `log_size` this server is configured with**. Losses are not detected when a publisher trims to a smaller size, when the stream is trimmed by other means (`XTRIM`, `MINID`, `XDEL`), or when the key is deleted or recreated. A failed check causes the reader to retry from its previous cursor.
 
-The `murmur.` event namespace is reserved. `murmur.end` is published by Laravel's `Stream::close()` with a regular event ID and an envelope containing the stream topic and `"data":null`. A stream client can stop consuming that stream upon receiving the marker. The SSE server delivers the marker as an event and leaves the HTTP connection open. The Laravel broadcast and direct publish APIs reject application event names starting with `murmur.`. The server enforces the reservation on both publishing paths: `POST /publish` answers 422 for any `murmur.` name other than `murmur.end`, and the Redis reader skips such stream entries, in live delivery and in replay.
+The `murmur.` event namespace is reserved. `murmur.end` is published by Laravel's `Stream::close()` with a regular event ID and an envelope containing the stream topic and `"data":null`. A stream client can stop consuming that stream upon receiving the marker. The SSE server delivers the marker as an event and leaves the HTTP connection open. The Laravel broadcast and direct publish APIs reject application event names starting with `murmur.`. The server enforces the reservation on both publishing paths: `POST /publish` answers 422 for any `murmur.` name other than `murmur.end`, and the Redis publisher rejects these names. The Redis reader accepts the internal `murmur.presence.joined` and `murmur.presence.left` entries on presence topics in live delivery and replay.
 
 ### Private topics
 
-Topic names beginning with `private-` require authorization. The default authorizer accepts an HS256 JWT signed with the same shared secret as the server, at least 32 bytes long. Each token has these claims.
+Topic names beginning with `private-` or `presence-` require authorization. Presence topics require a member claim in a covering token, even with member tracking disabled. The default authorizer accepts an HS256 JWT signed with the same shared secret as the server, at least 32 bytes long. Each token has these claims.
 
 | Claim | Value |
 | --- | --- |
-| `topics` | JSON array of valid full wire topic names, including the `private-` prefix where applicable. Each private topic must match an entry exactly. |
+| `topics` | JSON array of valid full wire topic names, including the `private-` or `presence-` prefix where applicable. Each protected topic must match an entry exactly. |
 | `exp` | Positive integer Unix expiration time in seconds. Laravel issues tokens for `token_ttl` seconds, 900 by default. |
+| `member` | Object with string `id` and optional JSON `info`. Required to authorize a presence topic. |
 
-The server verifies the JWT signature and expiration with no clock leeway. It checks both claims' types. Laravel issues tokens with these two claims only. If another issuer adds `nbf` or `iat`, the server also rejects a token whose `nbf`, or whose `iat` when `nbf` is absent, is later than its own clock, again with no leeway; omit both claims or keep the clocks synchronized. With the default authorizer, a public-only request can omit `token`. When supplied, the comma-separated list must contain only nonempty items and at most `server.max_topics_per_connection` tokens. The server verifies every distinct token, including those unused by the subscription. One expired token fails the entire request with 401, even if the other tokens cover all the topics. Drop a channel's token when you leave that channel and refresh before the earliest expiry of any token you still send.
+The server verifies the JWT signature and expiration with no clock leeway. It checks both claims' types. Laravel includes `member` when it issues a presence token. If another issuer adds `nbf` or `iat`, the server also rejects a token whose `nbf`, or whose `iat` when `nbf` is absent, is later than its own clock, again with no leeway; omit both claims or keep the clocks synchronized. With the default authorizer, a public-only request can omit `token`. When supplied, the comma-separated list must contain only nonempty items and at most `server.max_topics_per_connection` tokens. The server verifies every distinct token, including those unused by the subscription. One expired token fails the entire request with 401, even if the other tokens cover all the topics. Drop a channel's token when you leave that channel and refresh before the earliest expiry of any token you still send.
 
-The server checks the union of the grants against the requested private topics. When grants overlap, each private topic stays authorized through the latest expiry of a token that covers it. The server closes the stream at the first of those per-topic expiries. Public topics do not impose an expiry. If the calculated expiry is more than ten years away or exceeds the platform's timer range, the server keeps the stream open without scheduling an expiry.
+The server checks the union of the grants against the requested protected topics. When grants overlap, each protected topic stays authorized through the latest expiry of a token that covers it. The server closes the stream at the first of those per-topic expiries. Public topics do not impose an expiry. If the calculated expiry is more than ten years away or exceeds the platform's timer range, the server keeps the stream open without scheduling an expiry.
 
 A deployment may replace token verification. In that case the token format and handling of an omitted token are deployment-defined. Tokens still cannot contain commas when sent in a GET query, where they delimit list entries after URL decoding. The initial subscription status codes and grant coverage and expiry rules are the same.
 
@@ -154,9 +156,11 @@ See [private channels](./private-channels.md) for the application setup.
 
 Use `POST /broadcasting/auth` on the Laravel application. The application registers the route through Laravel's broadcasting setup. Send an authenticated JSON request with `Content-Type: application/json` and a body such as `{"channel_name":"private-orders.42"}`. The optional `socket_id` is accepted and ignored. The token grants access to a topic and the connection ID grants no access. Include the credentials required by the application's route middleware.
 
-Laravel strips the `private-` prefix and checks the registered channel callback with its configured guards. An authorized request receives 200 with `{"token":"<JWT>","expires_at":1710000900}`. The token covers exactly the requested topic and `expires_at` is the Unix time in seconds from the token. Missing or invalid channel names, public and presence channels, unauthenticated requests, and denied channel callbacks receive 403. Application middleware may reject the request earlier.
+Laravel strips the `private-` or `presence-` prefix and checks the registered channel callback with its configured guards. An authorized request receives 200 with `{"token":"<JWT>","expires_at":1710000900}`. The token covers exactly the requested topic and `expires_at` is the Unix time in seconds from the token. Missing or invalid channel names, public channels, unauthenticated requests, and denied channel callbacks receive 403. Application middleware may reject the request earlier.
 
 For several private topics, make one authorization request per topic and send the resulting tokens together in the POST body or the GET query. An application can also authorize several topics in its own endpoint and return one token minted with `Murmur::token(['private-orders.42', 'private-orders.43'])`.
+
+Presence authorization includes a `member` claim with a string `id` and optional JSON `info`. See [Presence channels](./presence-channels.md) for the callback and identity rules.
 
 ### Request head budget
 
@@ -211,6 +215,71 @@ New topics start with live delivery. When there is a dispatch position, the serv
 | 431 | The request line and headers exceed the request-head limit. |
 | 500 | The authorizer failed unexpectedly. |
 | 503 | The server cannot accept the change, for example during shutdown. |
+
+## Presence frames
+
+The `presence` capability in `murmur.connected` announces member tracking. Without it, a valid member token still grants access to ordinary events on the topic.
+
+```text
+event: murmur.presence.members
+data: {"topic":"presence-room","members":[{"id":"42","info":{"name":"Ada"}}],"position":"1710000000000-1","part":0}
+
+id: 1710000000000-2
+event: murmur.presence.joined
+data: {"topic":"presence-room","data":{"id":"43"}}
+
+id: 1710000000000-3
+event: murmur.presence.left
+data: {"topic":"presence-room","data":{"id":"43"}}
+
+event: murmur.presence.failed
+data: {"topic":"presence-room","reason":"unavailable"}
+```
+
+A snapshot has no SSE ID. Parts start at zero and share a `position`. Each intermediate part has `more: true`. The final part omits `more`. Each frame fits the smaller of 65,536 bytes and one eighth of the connection buffer. A new `part: 0` discards an incomplete series. A snapshot queue that makes no progress for 60 seconds closes the stream as `slow_consumer`.
+
+Numbered transitions can arrive before the first snapshot. A join adds or replaces by ID, including the subscriber's own join. A leave carries only the ID and removes it if present. Retain the last 1,024 distinct transitions per topic across reconnects of the same client, deduplicated by event ID. On the final part, replace the list and reapply retained transitions above `position` in numeric milliseconds and sequence order. Ignore subsequent transitions at or below that position. A null position denotes an empty log. Apply that snapshot as received and clear the retained tail.
+
+The server bounds intervening transitions for the topic between issuing the join and writing the final part to 512. If the series would exceed that bound, the server abandons it and retries from `part: 0` after backoff. Initial joins follow replay, including after a replay gap. Snapshots can also arrive unsolicited after a live log gap or node recovery, or before the response to a live subscription change.
+
+The unnumbered failure frame preserves the current list. The server suppresses repeated reasons until the state changes. For `full`, remove the topic and add it again to retry. For `unavailable`, the server retries with backoff and sends a snapshot on success.
+
+Renewing with a different member ID removes the topic and returns 200 with that topic in `denied`. If no topics remain, the result has `topics: []` and the server ends the stream as expired. If the same connection adds the topic again with a different member during leave grace, the old member's entry leaves immediately before the new join.
+
+## Send a whisper
+
+A stream with the `whisper` capability can send `POST /sse/whisper` using its control credential. The request uses the same origin policy and preflight as live changes.
+
+```http
+POST /sse/whisper HTTP/1.1
+Authorization: Bearer <control credential>
+Content-Type: application/json
+
+{"topic":"presence-room","event":"client-typing","data":{"active":true}}
+```
+
+Use an event name of at most 200 bytes without CR or LF and with a nonempty suffix after `client-`. Include `data`, which may be any JSON value. The owner checks that the stream is attached, subscribed to the private or presence topic, and covered by an unexpired grant.
+
+| Status | Meaning |
+| --- | --- |
+| 202 | Accepted. Delivery is best effort, including when Redis publish fails after acceptance. |
+| 400 | Invalid or unreadable request body. |
+| 401 | Invalid or missing control credential. Includes `WWW-Authenticate: Bearer`. |
+| 403 | `origin_not_allowed` or `forbidden_topic`. |
+| 404 | Endpoint disabled, or `connection_not_found` when the stream or its owner cannot be reached. |
+| 409 | `not_attached`. |
+| 413 | Body or forwarded request too large. |
+| 429 | Rate or forwarding capacity exceeded. Includes `Retry-After` in seconds. |
+| 503 | Server draining or whisper transport known unavailable. |
+
+Responses with an error code use JSON such as `{"error":"forbidden_topic"}`. Other responses in the table have empty bodies. A route failure can return 500. Browser preflight returns 204 when allowed, 403 with `origin_not_allowed` when refused, or 404 when disabled.
+
+```text
+event: client-typing
+data: {"topic":"presence-room","data":{"active":true},"whisper":true,"member":"42"}
+```
+
+The server sets the top-level `whisper` marker and supplies the signed member ID on presence topics. It skips the sending stream. Other eligible streams, including other tabs, can receive the frame. Whispers have no SSE ID and never enter the event log or replay. See [Redis client events](./redis.md#client-events) for forwarding and fan-out.
 
 ## Publish
 

@@ -50,6 +50,23 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | `server.shutdown_spread` | `MURMUR_SHUTDOWN_SPREAD` | `2.0` | Seconds over which to end open streams on shutdown. Set to zero to end them together. Must be less than the shutdown grace period. |
 | `server.log_channel` | `MURMUR_LOG_CHANNEL` | `null` | Laravel channel for server errors and startup or shutdown messages. The server writes from inside the event loop. Choose a fast local channel such as stderr, a file, or syslog that makes no network requests. |
 
+## Presence and client events
+
+| Key | Environment variable | Default | Purpose |
+| --- | --- | --- | --- |
+| `server.presence` | `MURMUR_PRESENCE` | `true` | Enable member tracking. Presence topics still require member credentials when tracking is disabled. |
+| `server.presence_max_members` | `MURMUR_PRESENCE_MAX_MEMBERS` | `100` | Maximum distinct members per topic. Integer of at least 1. |
+| `server.presence_max_member_bytes` | `MURMUR_PRESENCE_MAX_MEMBER_BYTES` | `2048` | Maximum encoded bytes of the entire member claim. Integer of at least 64. With presence enabled, at most 64,768 and subject to the buffer limit below. |
+| `server.presence_leave_grace` | `MURMUR_PRESENCE_LEAVE_GRACE` | `5.0` | Seconds to defer removal after a stream leaves. From 0 through 3,600 seconds. |
+| `server.client_events` | `MURMUR_CLIENT_EVENTS` | `false` | Enable client events on private and presence channels. Requires live subscriptions. |
+| `server.max_whisper_bytes` | `MURMUR_MAX_WHISPER_BYTES` | `4096` | Request body limit in bytes. Integer of at least 64. When client events are enabled, at most `MURMUR_MAX_PAYLOAD_BYTES`. |
+| `server.whispers_per_minute` | `MURMUR_WHISPERS_PER_MINUTE` | `300` | Per-stream whisper rate. Integer from 1 through 1,000,000. |
+| `server.whisper_sends_per_minute` | `MURMUR_WHISPER_SENDS_PER_MINUTE` | `6000` | Node budgets for accepting and forwarding whispers and admitting forwarded requests from each sending node. Integer from 1 through 1,000,000. |
+
+With presence enabled, startup requires `MURMUR_MAX_BUFFER_BYTES` of at least eight times the sum of the member byte limit and 768 bytes. The default member limit requires 22,528 bytes. See [Redis presence](./redis.md#presence) for the additional stream key, payload, and ACL requirements.
+
+With client events enabled, startup refuses disabled live subscriptions, a whisper body limit above the publish payload limit, or a subscription relay without Redis fan-out.
+
 ## HTTP publisher
 
 | Key | Environment variable | Default | Purpose |
