@@ -145,9 +145,9 @@ const murmur = new Murmur({
 })
 ```
 
-Sharing requires a browser document with Web Locks and BroadcastChannel, which requires a secure context for Web Locks. When sharing is unavailable, each client opens its own stream. Tabs must be on the same origin. Workers and the independent streams opened by `murmur.stream(url)` are outside the group.
+Sharing requires a browser document with Web Locks and BroadcastChannel. Web Locks is available only in secure contexts. When sharing is unavailable, each client opens its own stream. Tabs must be on the same origin. Workers and the independent streams opened by `murmur.stream(url)` are outside the group.
 
-By default the key is derived from the resolved stream URL, resolved auth endpoint, and namespace. Share a key only between tabs for the same authenticated user and authorization context. Set `shareAcrossTabs: { key: 'account-123' }` to group those tabs explicitly. An explicit key replaces the derived key, so use different keys for different users, endpoints, or authorization contexts. Keep credentials out of the key. See [security](./security.md#shared-browser-connections).
+Murmur derives the default key from the resolved stream URL, the resolved auth endpoint (`null` if omitted), and the namespace. The derived key ignores all other options, including `auth` headers, `authorizer`, and bearer tokens. The leader’s options apply to the whole group. If tabs on the same origin can use different credentials, set a per-user key such as `shareAcrossTabs: { key: 'account-123' }`. Use distinct keys for different authorization contexts and keep credentials out of the key. See [security](./security.md#shared-browser-connections).
 
 One tab acts as leader and subscribes to the union of the group's topics. It authorizes private and presence topics with its own credentials, renews tokens, changes subscriptions, and posts whispers. It shares frames and subscription outcomes with followers. Each tab keeps its own listeners, presence roster, and replay cursor. After the server accepts a whisper, the leader also delivers it locally to the other tabs. This local delivery has no member metadata.
 
@@ -167,7 +167,9 @@ With browser lifecycle handling enabled, `closeWhenHiddenMs` suspends the group 
 
 ## Sender exclusion
 
-`murmur.socketId()` returns a socket ID based on the connection ID announced by Murmur. It returns `undefined` until that first announcement, which follows the transport open event. The client reuses the connection ID across reconnects. With tab sharing and the `tab-exclusion` capability, `socketId()` appends a tab suffix. Laravel's `toOthers()` then skips only the acting tab. On an older server, each tab returns the bare connection ID and `toOthers()` skips the whole group.
+`murmur.socketId()` returns a socket ID based on the connection ID announced by Murmur. It returns `undefined` before the first connection ID is available. The same leader reuses its connection ID across reconnects. A replacement leader opens a stream with a new ID.
+
+When sharing is active, `socketId()` carries the tab suffix once the group’s stream announces `tab-exclusion`. Until that announcement, including after a leader change, any available socket ID is the bare connection ID. Laravel’s `toOthers()` skips only the acting tab with a suffixed ID and every tab of the matching stream with a bare ID. Older servers never announce this capability.
 
 Send the ID as `X-Socket-ID` on Laravel requests that broadcast with [`toOthers()`](./broadcasting.md#exclude-the-sender). Once the ID is available, use either of these forms.
 
@@ -208,7 +210,7 @@ Pass these options to `new Murmur(options)`.
 
 ## Statistics
 
-`murmur.stats()` returns a fresh `MurmurStats` snapshot. Cumulative counters survive reconnects. Closing the client clears the live state and preserves the final counters, connection ID, replay cursor, and event timestamp.
+`murmur.stats()` returns a fresh `MurmurStats` snapshot. Without tab sharing, cumulative counters survive reconnects. When sharing is active, the counters, `connected`, and `lastEventAt` describe the group and come from the current leader’s internal client. They start fresh on takeover. Closing the client clears the live state and preserves the final counters, connection ID, replay cursor, and event timestamp.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

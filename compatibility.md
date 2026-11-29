@@ -10,6 +10,8 @@ Check which PHP interfaces Murmur covers with semantic versioning and what its S
 
 A client sharing a connection can use tab-scoped sender exclusion when the server advertises `tab-exclusion`. With an older server it uses a plain connection ID, so sender exclusion covers the whole group. See [Redis sender exclusion during upgrades](./redis.md#sender-exclusion-during-upgrades).
 
+A Laravel publisher on v0.1.3 ignores a tab-suffixed socket ID in `toOthers()`, so every subscribed tab receives the event, including the sender. Passing a suffixed ID directly to that version’s `Murmur::publish()` throws `InvalidArgumentException`. Upgrade Laravel publishers before SSE nodes. When rolling back, roll back SSE nodes first.
+
 ## Public API
 
 Semantic versioning covers the `Murmur` facade and the public methods of `MurmurManager`, the `MurmurServiceProvider` class name, the types in `Contracts\` and `Exceptions\` (see [Extending Murmur](./extending.md)), configuration keys and environment variables, and public Artisan command names and options.

@@ -17,7 +17,7 @@ With the default relay limits, around 50 open public streams sending changes at 
 
 ## Shared browser connections
 
-Use [tab sharing](./javascript.md#share-one-connection-between-tabs) only for tabs on the same origin that represent the same authenticated user and authorization context. The leader uses its credentials for all group subscriptions. Use a distinct key for each account or context.
+Use [tab sharing](./javascript.md#share-one-connection-between-tabs) only for tabs on the same origin that represent the same authenticated user and authorization context. The leader’s options apply to all group subscriptions. The derived key ignores credentials, including `auth` headers, `authorizer`, and bearer tokens. Set a per-user key if tabs on the same origin can carry different credentials, and use distinct keys for different authorization contexts.
 
 The BroadcastChannel carries subscription requests, stream frames and connection status, presence rosters, authorization outcomes, and whisper messages and results. The leader keeps authorization tokens and the stream control credential local. Treat same-origin scripts as trusted because they can join the channel. A group key identifies a group and provides no access control.
 

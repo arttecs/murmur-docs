@@ -22,11 +22,16 @@ Configure [private channel authorization](./private-channels.md) for any `Privat
 
 ## Exclude the sender
 
-Use Laravel's `broadcast($event)->toOthers()` to skip the sender. Send the current [`murmur.socketId()`](./javascript.md#sender-exclusion) or `echo.socketId()` as `X-Socket-ID` on the Laravel request that triggers the broadcast. A plain connection ID skips all streams with that ID. With tab sharing and a server that advertises `tab-exclusion`, the socket ID includes a tab suffix and only the acting tab skips the event.
+Use Laravel's `broadcast($event)->toOthers()` to skip the sender. Send the current [`murmur.socketId()`](./javascript.md#sender-exclusion) or `echo.socketId()` as `X-Socket-ID` on the Laravel request that triggers the broadcast. A plain connection ID skips all streams with that ID. When sharing is active, the socket ID includes a tab suffix once the group’s stream announces `tab-exclusion`, so only the acting tab skips the event. Until that announcement, including after a leader change, any available socket ID is bare and exclusion covers the whole matching group.
 
-Pass the socket ID as `except` to either direct publish method.
+Pass a valid socket ID or `null` as `except` to either direct publish method. A malformed value, including an empty header, throws `InvalidArgumentException` if passed directly. Laravel’s `toOthers()` ignores malformed socket IDs.
 
 ```php
+$header = request()->header('X-Socket-ID');
+$socketId = is_string($header) && preg_match('/\A[0-9a-f]{32}(?:\.[0-9a-f]{16})?\z/', $header) === 1
+    ? $header
+    : null;
+
 Murmur::publish('news', 'updated', ['id' => 42], except: $socketId);
 Murmur::publishToTopics(['news', 'orders'], 'updated', ['id' => 42], except: $socketId);
 ```
