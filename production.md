@@ -42,7 +42,7 @@ A custom authorizer, driver, or log listener that runs in the server process can
 
 ## Presence and client events across workers
 
-With the Redis driver, `murmur:serve --workers=N` uses the same Redis presence store across workers. Use matching presence limits and leave grace on every worker and node. Check the full stream key, payload limit, and Redis permissions before enabling [Redis presence](./redis.md#presence). For [client events](./redis.md#client-events), keep node clocks synchronized and allow `POST /sse/whisper` through the proxy. Whisper budgets apply per process, with additional limits per stream and per sending node.
+With the Redis driver, `murmur:serve --workers=N` uses the same Redis presence store across workers. Use matching presence limits and leave grace on every worker and node. Check the full stream key, payload limit, and Redis permissions before enabling [Redis presence](./redis.md#presence). For [client events](./redis.md#client-events), keep node clocks synchronized and allow `POST` and `OPTIONS` on `/sse/whisper` through the proxy. Whisper budgets apply per process, with additional limits per stream and per sending node.
 
 ## Health and readiness
 
@@ -69,7 +69,7 @@ With `ext-pcntl` enabled in CLI PHP, `SIGTERM` and `SIGINT` stop new TCP connect
 
 ## Nginx
 
-Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Murmur's [CORS preflight](./wire-protocol.md#cors) allows only `Authorization`, `Content-Type`, and `Last-Event-ID`. If cross-origin requests add other headers through `streamFetch`, answer `OPTIONS` at the proxy. Preserve the live change `Authorization` header when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
+Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. With client events enabled, also proxy POST and OPTIONS on `/sse/whisper`. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Murmur's [CORS preflight](./wire-protocol.md#cors) allows only `Authorization`, `Content-Type`, and `Last-Event-ID`. If cross-origin requests add other headers through `streamFetch`, answer `OPTIONS` at the proxy. Preserve the `Authorization` header for live changes and whispers when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
 
 > [!WARNING]
 > The `token` and `connection` parameters travel in the `/sse` query string for GET requests. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
@@ -89,6 +89,15 @@ Add a location for live changes.
 
 ```nginx
 location = /sse/subscriptions {
+    access_log off;
+    proxy_pass http://127.0.0.1:8080;
+}
+```
+
+When client events are enabled, proxy `POST` and `OPTIONS` on the whisper path.
+
+```nginx
+location = /sse/whisper {
     access_log off;
     proxy_pass http://127.0.0.1:8080;
 }

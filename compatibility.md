@@ -12,7 +12,7 @@ Check which PHP interfaces Murmur covers with semantic versioning and what its S
 
 Semantic versioning covers the `Murmur` facade and the public methods of `MurmurManager`, the `MurmurServiceProvider` class name, the types in `Contracts\` and `Exceptions\` (see [Extending Murmur](./extending.md)), configuration keys and environment variables, and public Artisan command names and options.
 
-It also covers `Events\ConnectionOpened`, `Events\ConnectionClosed`, `Server\Server`, `Server\ServerConfig`, `Server\Auth\Grant`, `Server\Metrics` (`snapshot()`, `value()`, `toPrometheus()`, and `names()`), `Server\Event`, `Server\EventId`, `Server\Replay`, `Stream`, the classes in `Testing\`, and the [wire protocol](./wire-protocol.md).
+It also covers `Events\ConnectionOpened`, `Events\ConnectionClosed`, `Server\Server`, `Server\ServerConfig`, `Server\Auth\Grant`, `Server\Auth\Member`, `Server\Metrics` (`snapshot()`, `value()`, `toPrometheus()`, and `names()`), `Server\Event`, `Server\EventId`, `Server\Replay`, `Stream`, the classes in `Testing\`, and the [wire protocol](./wire-protocol.md).
 
 The lifecycle recorder, worker, worker configuration, and hidden `murmur:worker` command are internal.
 

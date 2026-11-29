@@ -25,7 +25,7 @@ Open a GET request to `/sse` with these URL query parameters.
 | Parameter | Required | Value |
 | --- | --- | --- |
 | `topics` | Yes | A comma-separated list of topic names, URL-encoded as a single query parameter. |
-| `token` | Depends on the authorizer | A comma-separated list of tokens that together grant access to the requested private topics. The default verifier requires tokens for private topics. |
+| `token` | Depends on the authorizer | A comma-separated list of tokens that together grant access to the requested private or presence topics. The default verifier requires tokens for private and presence topics. |
 | `fresh` | No | A comma-separated subset of `topics` that starts strictly after the sampled log tail. |
 | `connection` | No | A previously announced connection ID to reuse across reconnects. |
 | `lastEventId` | No | A fallback replay cursor when `Last-Event-ID` is absent or malformed. |
@@ -45,7 +45,7 @@ Only `topics` is required. It must be a nonempty array. The optional `tokens` an
 | 200 | The server accepted the request and opened an SSE response. `murmur.attached` confirms that the initial tail sample and any replay have finished. |
 | 400 | The topic list is missing, malformed, or over its entry limit, the connection ID is malformed, the token list is invalid, or `fresh` contains an invalid or unsubscribed topic. |
 | 401 | The authorizer rejected a credential, for example because a required token is missing or a supplied token is malformed, expired, or has an invalid signature. |
-| 403 | The `Origin` header is disallowed (`origin_not_allowed`), or the granted topics fail to cover at least one requested private topic. |
+| 403 | The `Origin` header is disallowed (`origin_not_allowed`), or the granted topics fail to cover at least one requested private or presence topic. |
 | 413 | The POST subscription body exceeds the configured byte limit. |
 | 431 | The request line and headers exceed the 8 KiB request-head limit. |
 | 500 | The server could not complete the subscription, for example because the authorizer failed unexpectedly. |
@@ -72,7 +72,7 @@ data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1,"capabili
 
 ```
 
-The `post` capability announces support for opening an SSE stream with POST. The `heartbeat` field gives the configured interval in seconds. When live changes are enabled, `control` is a bearer credential for changing this stream. The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Send the ID as `connection` in the query or JSON body when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
+The `post` capability announces support for opening an SSE stream with POST. The `heartbeat` field gives the configured interval in seconds. When live changes are enabled, `control` is a bearer credential for changing this stream and sending whispers when enabled. The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Send the ID as `connection` in the query or JSON body when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
 
 The server accepts any well-formed connection ID without authenticating it. [Exclude the sender](./broadcasting.md#exclude-the-sender) describes what a caller can do with another connection's ID, and the [Nginx logging configuration](./production.md#nginx) keeps IDs out of logs.
 
@@ -110,7 +110,7 @@ data: {}
 
 ```
 
-The marker's ID is the sampled tail or the highest ID already written on this connection, whichever is greater. This also applies after a gap and when the requested cursor was ahead of the tail. Treat it as a control frame and process it before applying any ID de-duplication. A numbered marker resets the client's newest ID even if it equals the last replayed ID or is lower than the cursor sent on the request. The server withholds subsequent numbered events at or before the marker's ID, including entries arriving late from the Redis reader. The marker's bytes count toward `murmur_bytes_sent_total`, and the event and replay counters count only published events.
+The marker's ID is the sampled tail or the highest ID already written on this connection, whichever is greater. This also applies after a gap and when the requested cursor was ahead of the tail. Treat it as a control frame and process it before applying any ID de-duplication. A numbered marker resets the client's newest ID even if it equals the last replayed ID or is lower than the cursor sent on the request. The server withholds subsequent numbered events at or before the marker's ID, including entries arriving late from the Redis reader. The marker's bytes count toward `murmur_bytes_sent_total`, and the event and replay counters count event frames, including numbered presence transitions.
 
 The marker omits `id:` when the server has neither position, for example on an empty log. An unnumbered marker acknowledges attachment without changing the client's cursor. A client that connects without a cursor on an empty log has no resume point until it receives a numbered frame.
 
@@ -132,9 +132,9 @@ data: {}
 - If replay would exceed `server.max_replay_events` events eligible for delivery (1000 by default) or the encoded replay frames for this recipient would exceed half of `server.max_buffer_bytes`, the server sends the gap and discards the replay batch. It sends the attach marker before continuing with held and live events.
 - If the Redis reader discovers history was trimmed past its cursor, the server sends a gap to live subscribers before delivering retained events or advancing heartbeats past the loss. The reader reads at most 1,000 entries at a time and checks on recovery and before dispatching a batch that reaches the configured log size or 1,000 entries, whichever is smaller. This covers a reader that falls behind while still connected, **provided every publisher trims the stream with the same `log_size` this server is configured with**. Losses are not detected when a publisher trims to a smaller size, when the stream is trimmed by other means (`XTRIM`, `MINID`, `XDEL`), or when the key is deleted or recreated. A failed check causes the reader to retry from its previous cursor.
 
-The `murmur.` event namespace is reserved. `murmur.end` is published by Laravel's `Stream::close()` with a regular event ID and an envelope containing the stream topic and `"data":null`. A stream client can stop consuming that stream upon receiving the marker. The SSE server delivers the marker as an event and leaves the HTTP connection open. The Laravel broadcast and direct publish APIs reject application event names starting with `murmur.`. The server enforces the reservation on both publishing paths: `POST /publish` answers 422 for any `murmur.` name other than `murmur.end`, and the Redis publisher rejects these names. The Redis reader accepts the internal `murmur.presence.joined` and `murmur.presence.left` entries on presence topics in live delivery and replay.
+The `murmur.` event namespace is reserved. `murmur.end` is published by Laravel's `Stream::close()` with a regular event ID and an envelope containing the stream topic and `"data":null`. A stream client can stop consuming that stream upon receiving the marker. The SSE server delivers the marker as an event and leaves the HTTP connection open. The Laravel broadcast and direct publish APIs reject application event names starting with `murmur.`. `POST /publish` answers 422 for reserved names, and Laravel’s Redis publisher rejects them. Both publishing paths allow `murmur.end`. The server’s Redis reader skips reserved names during live delivery and replay, with exceptions for `murmur.end` and for `murmur.presence.joined` and `murmur.presence.left` on presence topics.
 
-### Private topics
+### Private and presence topics
 
 Topic names beginning with `private-` or `presence-` require authorization. Presence topics require a member claim in a covering token, even with member tracking disabled. The default authorizer accepts an HS256 JWT signed with the same shared secret as the server, at least 32 bytes long. Each token has these claims.
 
@@ -144,7 +144,7 @@ Topic names beginning with `private-` or `presence-` require authorization. Pres
 | `exp` | Positive integer Unix expiration time in seconds. Laravel issues tokens for `token_ttl` seconds, 900 by default. |
 | `member` | Object with string `id` and optional JSON `info`. Required to authorize a presence topic. |
 
-The server verifies the JWT signature and expiration with no clock leeway. It checks both claims' types. Laravel includes `member` when it issues a presence token. If another issuer adds `nbf` or `iat`, the server also rejects a token whose `nbf`, or whose `iat` when `nbf` is absent, is later than its own clock, again with no leeway; omit both claims or keep the clocks synchronized. With the default authorizer, a public-only request can omit `token`. When supplied, the comma-separated list must contain only nonempty items and at most `server.max_topics_per_connection` tokens. The server verifies every distinct token, including those unused by the subscription. One expired token fails the entire request with 401, even if the other tokens cover all the topics. Drop a channel's token when you leave that channel and refresh before the earliest expiry of any token you still send.
+The server verifies the JWT signature and expiration with no clock leeway. It validates `topics` and `exp`, and validates `member` whenever it is present. An invalid member claim invalidates the entire token and returns 401 on initial subscription. Laravel includes `member` when it issues a presence token. If another issuer adds `nbf` or `iat`, the server also rejects a token whose `nbf`, or whose `iat` when `nbf` is absent, is later than its own clock, again with no leeway; omit both claims or keep the clocks synchronized. With the default authorizer, a public-only request can omit `token`. When supplied, the comma-separated list must contain only nonempty items and at most `server.max_topics_per_connection` tokens. The server verifies every distinct token, including those unused by the subscription. One expired token fails the entire request with 401, even if the other tokens cover all the topics. Drop a channel's token when you leave that channel and refresh before the earliest expiry of any token you still send.
 
 The server checks the union of the grants against the requested protected topics. When grants overlap, each protected topic stays authorized through the latest expiry of a token that covers it. The server closes the stream at the first of those per-topic expiries. Public topics do not impose an expiry. If the calculated expiry is more than ten years away or exceeds the platform's timer range, the server keeps the stream open without scheduling an expiry.
 
@@ -191,7 +191,7 @@ After `murmur.attached`, send `POST /sse/subscriptions` with `Authorization: Bea
 {"rev":1,"topics":["news","private-orders.42"],"tokens":["<JWT>"]}
 ```
 
-Send the entire desired topic set on every change. Omitting a topic leaves it, and sending the same topics with new tokens renews the grants. The topic array must be nonempty. Close the stream to leave every topic. The optional `tokens` array defaults to empty. Still-valid grants held on the stream can cover requested private topics. Use an integer revision from 1 through 9,007,199,254,740,991, increasing it after each applied change. The same topic, token and body limits apply as for `POST /sse`.
+Send the entire desired topic set on every change. Omitting a topic leaves it, and sending the same topics with new tokens renews the grants. The topic array must be nonempty. Close the stream to leave every topic. The optional `tokens` array defaults to empty. Still-valid grants held on the stream can cover requested private or presence topics. Use an integer revision from 1 through 9,007,199,254,740,991, increasing it after each applied change. The same topic, token and body limits apply as for `POST /sse`.
 
 A successful response contains the applied revision, accepted topics, denied topics, the authorization expiry as Unix seconds or `null`, and the server's current dispatch position as an event ID or `null`.
 
@@ -203,7 +203,7 @@ New topics start with live delivery. When there is a dispatch position, the serv
 
 | Status | Meaning |
 | --- | --- |
-| 200 | The change applied. Check `denied` for private topics without coverage. |
+| 200 | The change applied. Check `denied` for private or presence topics without coverage. |
 | 400 | Malformed JSON, invalid revision, or invalid topic or token fields. |
 | 401 | Missing or invalid control credential. Includes `WWW-Authenticate: Bearer`. |
 | 403 | Disallowed origin, with `origin_not_allowed`. |

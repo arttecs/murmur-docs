@@ -41,8 +41,8 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 | `server.max_replay_events` | `MURMUR_MAX_REPLAY_EVENTS` | `1000` | Maximum events per replay. Increase this if clients must recover longer interruptions. |
 | `server.max_topics_per_connection` | `MURMUR_MAX_TOPICS_PER_CONNECTION` | `50` | Maximum topics in one subscription. Adjust this for clients that combine topics. |
 | `server.max_topics_per_publish` | `MURMUR_MAX_TOPICS_PER_PUBLISH` | `100` | Maximum topics in one publish request. Laravel splits longer lists into several requests. |
-| `server.max_payload_bytes` | `MURMUR_MAX_PAYLOAD_BYTES` | `65536` | Maximum publish payload size in bytes. Increase this if events need more space. |
-| `server.max_buffer_bytes` | `MURMUR_MAX_BUFFER_BYTES` | `1048576` | Maximum buffered bytes per SSE connection. Lower this to shed slow subscribers earlier. |
+| `server.max_payload_bytes` | `MURMUR_MAX_PAYLOAD_BYTES` | `65536` | Maximum publish payload size in bytes. With Redis presence enabled, the minimum is the member byte limit plus 411 bytes (2,459 bytes by default). |
+| `server.max_buffer_bytes` | `MURMUR_MAX_BUFFER_BYTES` | `1048576` | Maximum buffered bytes per SSE connection. With presence enabled, the minimum is eight times the sum of the member byte limit and 768 bytes (22,528 bytes by default). |
 | `server.allowed_origins` | `MURMUR_ALLOWED_ORIGINS` | `[]` | Comma-separated browser origins allowed for SSE. Requests without an `Origin` header and requests from the origin of `MURMUR_PUBLIC_URL` are also accepted. Use `*` to allow every origin. |
 | `server.signature_tolerance` | `MURMUR_SIGNATURE_TOLERANCE` | `60` | Allowed difference in seconds between the server clock and an HTTP publish timestamp. |
 | `server.loop_lag_threshold_ms` | `MURMUR_LOOP_LAG_THRESHOLD_MS` | `100` | Warn when the event loop timer fires more than this many milliseconds late. Must be positive. |
@@ -82,8 +82,8 @@ See [Redis driver](./redis.md).
 | --- | --- | --- | --- |
 | `redis.connection` | `MURMUR_REDIS_CONNECTION` | `default` | Name of the Laravel Redis connection used to append events. |
 | `redis.url` | `MURMUR_REDIS_URL` | `redis://127.0.0.1:6379` | Redis URL used by the server for live reading and replay. |
-| `redis.relay_prefix` | `MURMUR_REDIS_RELAY_PREFIX` | `murmur:relay` | Redis Pub/Sub channel prefix for subscription changes. |
-| `redis.stream` | `MURMUR_REDIS_STREAM` | `murmur:events` | Stream name before Laravel's Redis key prefix. Set this to isolate applications in one database. |
+| `redis.relay_prefix` | `MURMUR_REDIS_RELAY_PREFIX` | `murmur:relay` | Redis Pub/Sub prefix for subscription changes and forwarded whispers (`<prefix>:<node>:whisper`). The shared whisper fan-out uses `<prefix>:whisper`, including when no relay is configured. |
+| `redis.stream` | `MURMUR_REDIS_STREAM` | `murmur:events` | Stream name before Laravel's Redis key prefix. With presence enabled, the full key including Laravel’s prefix must contain a nonempty Redis hash tag or no braces. |
 | `redis.query_timeout` | `MURMUR_REDIS_QUERY_TIMEOUT` | `5.0` | Seconds allowed for a Redis query outside the blocking live read. Increase this for slower Redis round trips. |
 | `redis.block_ms` | `MURMUR_REDIS_BLOCK_MS` | `5000` | Milliseconds Redis waits for new events during a live read. A stalled reader is replaced 5 seconds after this wait. |
 

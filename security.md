@@ -11,7 +11,7 @@ Secure Murmur SSE deployments with signed HTTP publishing, Laravel private-chann
 
 ## Subscription credentials
 
-The fetch transport sends subscription tokens in JSON request bodies. GET subscriptions, including EventSource fallback, put tokens in the query string. Keep request bodies, subscription query strings, and live change authorization headers out of logs. The control credential authorizes changes only to the stream that issued it. Adding a private topic still requires a grant that covers it.
+The fetch transport sends subscription tokens in JSON request bodies. GET subscriptions, including EventSource fallback, put tokens in the query string. Keep request bodies, subscription query strings, and control authorization headers out of logs. The control credential authorizes live changes and, when enabled, whispers for the stream that issued it. Adding a private or presence topic still requires a grant that covers it.
 
 With the default relay limits, around 50 open public streams sending changes at the per-stream limit can use one node's outbound relay budget. This causes reconnects and does not itself discard any events. Normal replay and retention rules still apply.
 

@@ -58,14 +58,14 @@ The default namespace is `App.Events`. The client resolves `OrderShipped` to `Ap
 
 Laravel Echo converts dots in relative class names such as `Sub.Event` to namespace separators. Murmur applies the configured namespace prefix and preserves those dots. To listen for a class in the `Sub` sub-namespace, pass `'Sub\\Event'` in JavaScript.
 
-## Client events
+## Connection events
 
 Use `murmur.on(event, callback)` to listen for these client events. It returns a function that removes the listener.
 
 - `connected` fires when the shared stream opens.
 - `attached` fires each time the server confirms attachment, after tail sampling and any replay on that connection. Register the listener before joining channels if you need the first notification.
 - `disconnected` fires when a shared transport or authorization attempt fails and enters backoff, or when the page lifecycle suspends an open stream. Leaving the last channel, having every topic denied, exceeding the URL budget, and closing the client do not fire this event.
-- `unauthorized` fires as `(status, channelName)` for each denied private channel. The name is the one passed to `murmur.private()`. Register `murmur.private(name).error(callback)` to receive the numeric status for just that channel.
+- `unauthorized` fires as `(status, channelName)` for each denied private or presence channel. The name omits the `private-` or `presence-` prefix. Register `error(callback)` on the channel to receive its numeric authorization denial status.
 - `error` receives an `Error` if the EventSource URL exceeds the request budget, the fetch opening request receives 400 or 413, or the server announces an unexpected protocol. The first protocol mismatch is reported once and the client continues.
 - `gap` fires when the server reports a gap in [replay](./wire-protocol.md#replay). Refresh any state that depends on the missing events.
 
@@ -188,6 +188,7 @@ Pass these options to `new Murmur(options)`.
 | `tokenRequests` | `number` | Authorization attempts, including custom authorizer calls and attempts cancelled before completing. Reusing a cached token skips the request. |
 | `tokenFailures` | `number` | Authorization attempts that failed before cancellation, including invalid token responses. An accepted partial grant is a successful request. |
 | `channels` | `number` | Currently joined channels. |
+| `presenceChannels` | `number` | Currently joined presence channels. |
 | `streams` | `number` | Independent streams that have started and have yet to close, including streams waiting to retry. |
 | `lastEventId` | `string \| undefined` | Shared replay cursor. It tracks IDs from attach markers, listened-to data events, and numbered heartbeats after attachment. |
 | `connectionId` | `string \| undefined` | The most recently announced ID of the shared connection. |
@@ -201,5 +202,3 @@ murmur.on('disconnected', () => {
 ```
 
 For private channels, see [JavaScript authorization](./javascript-authorization.md). For independent connections, see [streams](./streams.md). If your application already uses Laravel Echo, use the [Echo connector](./laravel-echo.md).
-
-`stats().presenceChannels` counts currently joined presence channel instances.

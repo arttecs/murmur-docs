@@ -74,12 +74,12 @@ Public, private, and presence channels and Laravel broadcast notifications share
 
 - `stopListening(event, callback)` removes one callback. Omit the callback to remove all listeners for the event. `stopListeningForNotification(callback)` removes one notification callback.
 - Register `subscribed(callback)` before attachment to receive the initial notification. It fires on the first `murmur.attached` that includes the channel, when a live join is confirmed, and on successful attachment after a connection failure. Joining or leaving another channel preserves the existing channels' subscription state. Wait for this callback before fetching initial state.
-- On a private channel, `error(callback)` receives that channel's numeric authorization denial status. Other authorized and public channels remain eligible for the shared connection. Retry a denied channel through `echo.connector.murmur.reauthorize(name)` or by leaving and rejoining it.
-- `leave('orders.1')` leaves public, private, and presence variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` prefix identifies an authorized topic.
+- On a private or presence channel, `error(callback)` receives that channel's numeric authorization denial status. Other authorized and public channels remain eligible for the shared connection. Retry a denied channel through `echo.connector.murmur.reauthorize(name)` or by leaving and rejoining it.
+- `leave('orders.1')` leaves public, private, and presence variants. `leaveChannel('private-orders.1')` leaves just the private one. The `private-` and `presence-` prefixes identify topics that require authorization.
 - `echo.connector.murmur` exposes the underlying client for statistics, streams, and replay gaps. In TypeScript, read `echo.connector` into an `unknown` variable and narrow it with `instanceof MurmurConnector` to access the typed client.
 - `echo.disconnect()` closes the shared connection, cancels retries, and closes independent streams. Call `echo.connect()` to create a fresh connector, then rejoin the channels you need.
 
-Echo can join, leave, and renew private tokens on the open stream when live changes are available. A channel's subscribed callback waits for confirmation on the stream. See [attachment and replay](./javascript.md#attachment-and-replay).
+Echo can join, leave, and renew private and presence tokens on the open stream when live changes are available. A channel's subscribed callback waits for confirmation on the stream. See [attachment and replay](./javascript.md#attachment-and-replay).
 
 ## Presence channels
 
@@ -96,7 +96,7 @@ Callbacks receive plain-object member info directly when supplied. With no info 
 
 ## Client events
 
-Enable [client events](./configuration.md#presence-and-client-events) on the server. Private and presence channels expose chainable `whisper`, `listenForWhisper`, and `stopListeningForWhisper`. Public channels warn once per connector when sending or registering a whisper listener.
+Enable [client events](./configuration.md#presence-and-client-events) on the server. Private and presence channels expose chainable `whisper`, `listenForWhisper`, and `stopListeningForWhisper`. Public channels have no `whisper` method. On a public channel, `listenForWhisper` registers nothing and warns once per connector. `stopListeningForWhisper` does nothing.
 
 ```js
 const room = echo.join('room')

@@ -74,4 +74,4 @@ Use Murmur when subscriptions outlive a request:
 - Clients must catch up on what they missed after a drop.
 - Work continues in a queued job and reports progress to the browser. A Murmur [stream](./streams.md) lets the job publish while the browser listens, with no worker held in between.
 
-For features where browsers also send messages, such as presence and typing indicators, see [presence channels](./presence-channels.md) and [client events](./laravel-echo.md#client-events).
+Use [presence channels](./presence-channels.md) to show who is subscribed and enable [client events](./laravel-echo.md#client-events) for browser messages such as typing indicators.

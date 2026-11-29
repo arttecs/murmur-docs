@@ -6,7 +6,7 @@ Broadcast Laravel events and notifications to Server-Sent Events subscribers and
 
 Murmur registers the `murmur` broadcast connection when the application has no entry for it. You can set an application-specific entry in `config/broadcasting.php`.
 
-Make Murmur your application's default broadcast connection in `.env`. Laravel registers the callbacks from `routes/channels.php` on the default connection and uses that connection to authorize private channels.
+Make Murmur your application's default broadcast connection in `.env`. Laravel registers the callbacks from `routes/channels.php` on the default connection and uses that connection to authorize private and presence channels.
 
 ```dotenv filename=".env"
 BROADCAST_CONNECTION=murmur

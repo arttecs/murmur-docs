@@ -21,12 +21,17 @@ Send `{"channel_name":"presence-room"}` to `POST /broadcasting/auth`. On success
 
 ## Issue a member token
 
-To authorize a subscription in your own Laravel endpoint, check access first and derive the member from the authenticated user.
+To authorize a subscription in your own Laravel endpoint, check access first and derive the member from the authenticated user. Use the same ID as Laravel’s broadcasting authorization endpoint. Renewing with a different ID removes the presence topic from the stream.
 
 ```php
 use Arttecs\Murmur\Facades\Murmur;
 
-$member = ['id' => (string) $user->getAuthIdentifier(), 'info' => ['name' => $user->name]];
+$id = method_exists($user, 'getAuthIdentifierForBroadcasting')
+    ? $user->getAuthIdentifierForBroadcasting()
+    : $user->getAuthIdentifier();
+abort_unless(is_string($id) || is_int($id), 403);
+
+$member = ['id' => (string) $id, 'info' => ['name' => $user->name]];
 $token = Murmur::token(['presence-room'], member: $member);
 $url = Murmur::stream('presence-room')->url(member: $member);
 ```
