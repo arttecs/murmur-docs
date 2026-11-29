@@ -97,3 +97,9 @@ class ExampleEventLogTest extends EventLogConformanceTestCase
 ## Test a metrics store or authorizer
 
 For a metrics store, extend `Testing\MetricsStoreConformanceTestCase` and implement `createMetricsStore(): MetricsStore` to return an empty, isolated store for each test. For a token-based authorizer, extend `Testing\SubscriptionAuthorizerConformanceTestCase` and supply the authorizer and its valid, malformed, and expired token fixtures. Use the fixture loop for asynchronous authorization and test your missing-token policy in your own suite. All four suites use plain PHPUnit.
+
+## Preserve sender exclusions in an event log
+
+`Arttecs\Murmur\Server\Event` keeps the original socket ID in `$except`. Its nullable read-only properties `$exceptConnection` and `$exceptTab` expose the parsed parts. `excludes(string $connectionId): bool` returns true only when the event should be skipped for the entire connection. A tab exclusion still delivers to the matching stream so the server can mark the frame.
+
+Custom event logs must preserve both parts through live delivery and replay. The `Arttecs\Murmur\Testing\EventLogConformanceTestCase` includes `test_preserves_tab_exclusions_in_live_delivery_and_replay()` alongside the connection exclusion test.

@@ -68,11 +68,11 @@ The server first sends `retry: 3000\n\n`, using `server.retry_ms` in millisecond
 
 ```text
 event: murmur.connected
-data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1,"capabilities":["post"],"heartbeat":20,"control":"<control credential>"}
+data: {"connection_id":"0123456789abcdef0123456789abcdef","protocol":1,"capabilities":["post","tab-exclusion"],"heartbeat":20,"control":"<control credential>"}
 
 ```
 
-The `post` capability announces support for opening an SSE stream with POST. The `heartbeat` field gives the configured interval in seconds. When live changes are enabled, `control` is a bearer credential for changing this stream and sending whispers when enabled. The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Send the ID as `connection` in the query or JSON body when reconnecting and send it as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
+The `post` capability announces support for opening an SSE stream with POST. The `heartbeat` field gives the configured interval in seconds. When live changes are enabled, `control` is a bearer credential for changing this stream and sending whispers when enabled. The announcement has no `id:` field and does not advance the replay cursor. A connection ID is exactly 32 lowercase hexadecimal characters. When the client omits `connection`, the server generates the ID from 128 random bits and announces it only to that client. A supplied well-formed ID is used as is and several streams may share an ID. Clients should reuse only server-issued IDs. Send the ID as `connection` in the query or JSON body when reconnecting. Use a [socket ID](#sender-exclusion) as `X-Socket-ID` on Laravel requests that can trigger a `toOthers()` broadcast.
 
 The server accepts any well-formed connection ID without authenticating it. [Exclude the sender](./broadcasting.md#exclude-the-sender) describes what a caller can do with another connection's ID, and the [Nginx logging configuration](./production.md#nginx) keeps IDs out of logs.
 
@@ -283,7 +283,7 @@ The server sets the top-level `whisper` marker and supplies the signed member ID
 
 ## Publish
 
-Send `POST /publish` to the SSE server for the HTTP driver. Use a JSON object with a valid `topic` string, a valid `event` name string, and optionally a `data` value of any JSON type. Send `Content-Type: application/json` for JSON. The handler validates the raw body as JSON regardless of its content type. An optional `except` field must be a connection ID string of exactly 32 lowercase hexadecimal characters. Matching connections skip the event in live delivery and replay. The SSE envelope contains no exclusion field.
+Send `POST /publish` to the SSE server for the HTTP driver. Use a JSON object with a valid `topic` string, a valid `event` name string, and optionally a `data` value of any JSON type. Send `Content-Type: application/json` for JSON. The handler validates the raw body as JSON regardless of its content type. Both request forms accept an optional `except` string containing a [socket ID](#sender-exclusion).
 
 ```json
 {"topic":"news","event":"updated","data":{"title":"New release"}}
@@ -310,12 +310,34 @@ The raw body may be at most `server.max_payload_bytes` bytes, 65536 by default, 
 | 202 | Accepted. The JSON response is `{"id":"<assigned ID>"}` for `topic`, or `{"ids":["<assigned ID>", …]}` in topic order for `topics`. |
 | 401 | Missing or invalid signing headers, timestamp outside the tolerance, or incorrect signature. |
 | 413 | Body above the byte limit. |
-| 422 | A malformed body, including invalid JSON, topic, topic list, event name, or excluded connection ID, or a reserved `murmur.` event name other than `murmur.end`. Nothing is appended. |
+| 422 | A malformed body, including invalid JSON, topic, topic list, event name, or exclusion socket ID, or a reserved `murmur.` event name other than `murmur.end`. Nothing is appended. |
 | 404 | HTTP publishing is unavailable on this server, including with the Redis driver. |
 
 A 422 for an invalid payload carries `X-Murmur-Publish-Topics` with the server's topic limit. A server from before `topics` existed answers 422 without that header, which is how a publisher tells the two apart.
 
 A route failure can return 500. Publish error responses have empty bodies at the Murmur route level. The HTTP parser and intermediaries may produce their own responses.
+
+### Sender exclusion
+
+The `tab-exclusion` capability in `murmur.connected` announces support for socket IDs of the form `<connection id>.<tab>`. The connection ID is 32 lowercase hexadecimal characters and the tab suffix is 16 lowercase hexadecimal characters. The `connection` subscription parameter still takes the bare connection ID.
+
+A plain ID in `except` skips every subscribed stream with that ID. A suffixed ID delivers to matching subscribed streams with a top-level `except_tab` field. Other subscribed streams receive the usual envelope. These rules apply to live delivery and replay, including when the HTTP driver replicates publications across workers.
+
+For example, publish this body to exclude one tab.
+
+```json
+{"topic":"news","event":"updated","data":{"title":"New release"},"except":"0123456789abcdef0123456789abcdef.0011223344556677"}
+```
+
+A matching stream receives a frame like this.
+
+```text
+id: 1735689600000-0
+event: updated
+data: {"topic":"news","data":{"title":"New release"},"except_tab":"0011223344556677"}
+```
+
+Only the server sets the top-level marker. A payload field of the same name stays inside `data`. A client that [shares the stream across tabs](./javascript.md#share-one-connection-between-tabs) uses the marker to skip the named tab.
 
 ### Publish through Redis
 
@@ -324,12 +346,12 @@ See [Redis driver](./redis.md) for configuration.
 For the Redis driver, write to the same stream key and Redis database as the readers. The stream key is Laravel's configured Redis key prefix followed by `murmur.redis.stream` (default suffix `murmur:events`). The publisher runs this Redis command with each field value as a separate argument.
 
 ```text
-XADD <stream-key> MAXLEN ~ <log-size> * topic <topic> name <event-name> data <json-value> [except <connection-id>]
+XADD <stream-key> MAXLEN ~ <log-size> * topic <topic> name <event-name> data <json-value> [except <connection-id> [except_tab <tab>]]
 ```
 
 To publish one event to several topics, the Laravel publisher runs one Lua script with `EVAL` that issues this command once per topic, so the entries are written together and in order. Redis cannot roll back a script, so an error raised by a later entry leaves the earlier entries in the stream.
 
-The default target length is 10000 entries, shared across topics. Redis assigns the ID. Use the same topic and event name rules as HTTP. The `data` field is the JSON encoding of the payload alone and is limited to `server.max_payload_bytes` bytes. Readers skip entries with missing or invalid fields, unparseable IDs, oversized data, or data that cannot be decoded and encoded again as JSON. The optional `except` field follows the HTTP publish rules. Redis publishing uses Redis access controls.
+The default target length is 10000 entries, shared across topics. Redis assigns the ID. Use the same topic and event name rules as HTTP. The `data` field is the JSON encoding of the payload alone and is limited to `server.max_payload_bytes` bytes. Readers skip entries with missing or invalid fields, unparseable IDs, oversized data, or data that cannot be decoded and encoded again as JSON. Store the bare connection ID in `except` and, for tab exclusion, store the suffix in `except_tab`. A tab suffix requires a valid `except` field. Redis publishing uses Redis access controls.
 
 ## Probes and graceful shutdown
 

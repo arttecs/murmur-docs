@@ -22,7 +22,16 @@ Configure [private channel authorization](./private-channels.md) for any `Privat
 
 ## Exclude the sender
 
-Use Laravel's `broadcast($event)->toOthers()` to skip the sending subscription. Send the ID from the `murmur.connected` event in the `X-Socket-ID` header on the Laravel request that triggers the broadcast. Pass the same ID as `connection` on reconnect to keep the exclusion in replay. For a direct publication, pass the ID as the fourth argument to `Murmur::publish()`. The JavaScript client exposes the ID as [`murmur.socketId()`](./javascript.md#sender-exclusion).
+Use Laravel's `broadcast($event)->toOthers()` to skip the sender. Send the current [`murmur.socketId()`](./javascript.md#sender-exclusion) or `echo.socketId()` as `X-Socket-ID` on the Laravel request that triggers the broadcast. A plain connection ID skips all streams with that ID. With tab sharing and a server that advertises `tab-exclusion`, the socket ID includes a tab suffix and only the acting tab skips the event.
+
+Pass the socket ID as `except` to either direct publish method.
+
+```php
+Murmur::publish('news', 'updated', ['id' => 42], except: $socketId);
+Murmur::publishToTopics(['news', 'orders'], 'updated', ['id' => 42], except: $socketId);
+```
+
+When building a reconnect request yourself, pass the bare connection ID as `connection`. See [sender exclusion on the wire](./wire-protocol.md#sender-exclusion).
 
 > [!NOTE]
 > A connection ID grants no access. An authenticated user who can call an application endpoint that broadcasts with `toOthers()` can send another connection's ID in `X-Socket-ID` and hide that one event from that connection in live delivery and replay. Murmur generates IDs from 128 random bits and sends each generated ID only to its owner in `murmur.connected`. The owner then sends it in its own stream URL and Laravel request headers. Proxy and access logs can expose the ID, the same class of risk as a Pusher or Reverb socket ID, so keep it out of your [proxy logs](./production.md#nginx). Clients should reuse only server-issued IDs.

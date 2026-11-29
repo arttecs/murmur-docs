@@ -8,6 +8,8 @@ Check which PHP interfaces Murmur covers with semantic versioning and what its S
 - The `http` driver runs on a single Murmur node and keeps its bounded history in memory. Restarting that node clears its history. The [`redis` driver](./redis.md) supports multiple Murmur nodes with a shared history in Redis.
 - With the `http` driver and the default cursor margin, a stream created during the server's first second may receive a spurious `murmur.gap` event because its initial cursor predates the in-memory history.
 
+A client sharing a connection can use tab-scoped sender exclusion when the server advertises `tab-exclusion`. With an older server it uses a plain connection ID, so sender exclusion covers the whole group. See [Redis sender exclusion during upgrades](./redis.md#sender-exclusion-during-upgrades).
+
 ## Public API
 
 Semantic versioning covers the `Murmur` facade and the public methods of `MurmurManager`, the `MurmurServiceProvider` class name, the types in `Contracts\` and `Exceptions\` (see [Extending Murmur](./extending.md)), configuration keys and environment variables, and public Artisan command names and options.
