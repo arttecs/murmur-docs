@@ -1,6 +1,6 @@
 # Running in production
 
-Run the Murmur SSE server in production behind nginx with buffering disabled, readiness probes, graceful shutdown, and process supervision.
+Run the Murmur SSE server in production behind a reverse proxy with buffering disabled, readiness probes, graceful shutdown, and process supervision.
 
 ## Reverse proxy and network access
 
@@ -9,7 +9,7 @@ Run Murmur behind a reverse proxy. The server accepts requests without an `Origi
 > [!WARNING]
 > Keep `POST /publish` on a trusted network. A signed request is replayable within the default 60-second timestamp tolerance.
 
-[Server-Sent Events](./server-sent-events.md#what-to-plan-for) describes what a proxy must do for a stream, including HTTP/2. Review the [deployment controls](./security.md#deployment-controls) before exposing the server.
+Use the [reverse proxy recipes](./reverse-proxies.md) to configure HTTP/2, stream flushing, and private routes. Review the [deployment controls](./security.md#deployment-controls) before exposing the server.
 
 ## Event loops and connection limits
 
@@ -68,42 +68,6 @@ The package development checks include a [Docker smoke test](https://github.com/
 ## Graceful shutdown
 
 With `ext-pcntl` enabled in CLI PHP, `SIGTERM` and `SIGINT` stop new TCP connections and start graceful shutdown. Existing SSE streams finish at evenly spaced intervals across `MURMUR_SHUTDOWN_SPREAD`, 2 seconds by default. Each receives a final SSE `retry:` hint between `MURMUR_RETRY_MS` and twice that value. Set the spread to zero to end streams together. Keep it below `MURMUR_SHUTDOWN_GRACE`, which defaults to 5 seconds and bounds how long remaining sockets can stay open.
-
-## Nginx
-
-Proxy GET, POST and OPTIONS on `/sse` and POST and OPTIONS on `/sse/subscriptions` to Murmur. With client events enabled, also proxy POST and OPTIONS on `/sse/whisper`. Disable stream response buffering and set the proxy idle timeout above `MURMUR_HEARTBEAT` so heartbeats keep quiet streams open. Murmur's [CORS preflight](./wire-protocol.md#cors) allows only `Authorization`, `Content-Type`, and `Last-Event-ID`. If cross-origin requests add other headers through `streamFetch`, answer `OPTIONS` at the proxy. Preserve the `Authorization` header for live changes and whispers when forwarding requests. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
-
-> [!WARNING]
-> The `token` and `connection` parameters travel in the `/sse` query string for GET requests. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
-
-```nginx {2,6}
-location = /sse {
-    access_log off;
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_buffering off;
-    proxy_read_timeout 1h;
-}
-```
-
-Add a location for live changes.
-
-```nginx
-location = /sse/subscriptions {
-    access_log off;
-    proxy_pass http://127.0.0.1:8080;
-}
-```
-
-When client events are enabled, proxy `POST` and `OPTIONS` on the whisper path.
-
-```nginx
-location = /sse/whisper {
-    access_log off;
-    proxy_pass http://127.0.0.1:8080;
-}
-```
 
 ## Supervisor
 

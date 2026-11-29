@@ -6,7 +6,7 @@ Secure Murmur SSE deployments with signed HTTP publishing, Laravel private-chann
 
 - Keep signed HTTP publishing on a [trusted network](./production.md#reverse-proxy-and-network-access).
 - Use [Laravel authorization](./private-channels.md) and the [SSE origin allowlist](./wire-protocol.md#cors).
-- Keep subscription query strings and `X-Socket-ID` out of [proxy and application logs](./production.md#nginx).
+- Keep subscription query strings and `X-Socket-ID` out of [proxy and application logs](./reverse-proxies.md#logging-and-client-ips).
 - Read [metrics](./metrics.md) through server methods or a configured store.
 
 ## Subscription credentials
