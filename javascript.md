@@ -199,7 +199,7 @@ Pass these options to `new Murmur(options)`.
 | `streamMaxFailures` | `number` | `8` | Consecutive attempts without attachment or replay progress before an independent stream expires. Must be an integer of at least 1. |
 | `fetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for the built-in authorization request. |
 | `transport` | `'auto' \| 'fetch' \| 'eventsource'` | `'auto'` | Transport for the shared stream. |
-| `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Murmur's preflight allows only `Authorization`, `Content-Type`, and `Last-Event-ID`; answer `OPTIONS` at the proxy to allow other headers. |
+| `streamFetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation for streaming and live subscription requests. Murmur's preflight allows `Authorization`, `Content-Type`, and `Last-Event-ID`. For extra headers or credentialed cross-origin requests, [configure CORS at the proxy](./reverse-proxies.md#credentialed-cors-and-extra-headers). |
 | `subscriptionTimeoutMs` | `number` | `5000` | Positive, finite timeout in milliseconds for a live change request. |
 | `heartbeatTimeoutMs` | `number \| false` | Twice the advertised heartbeat plus 5 seconds | Set a positive, finite inactivity timeout in milliseconds, or use `false` to disable staleness-based reconnects. |
 | `shareAcrossTabs` | `boolean \| { key?: string }` | `false` | Share one channel stream across same-origin tabs. |

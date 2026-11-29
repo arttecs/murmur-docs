@@ -16,7 +16,7 @@ Configure the Laravel connection named by `MURMUR_REDIS_CONNECTION` to reach the
 
 Run `php artisan murmur:serve` on each node and route `/sse` through a load balancer with response buffering disabled. Route `POST` and `OPTIONS` on `/sse/subscriptions` for live changes and on `/sse/whisper` when client events are enabled. With the Redis driver, a node starts listening only after it can reach Redis and resolve its starting cursor. It logs one message while waiting for Redis. A node listens on `127.0.0.1` by default, so set `MURMUR_HOST` to an address the load balancer can reach. Set `MURMUR_PUBLIC_URL` to the load balancer's public base URL. Each node reads the same stream, so a reconnect can resume on any node while its cursor is retained. The Redis driver disables the server's `POST /publish` endpoint.
 
-The settings are listed under [Redis transport](./configuration.md#redis-transport), the stream entry format under [publish through Redis](./wire-protocol.md#publish-through-redis), and the proxy setup under [running in production](./production.md).
+The settings are listed under [Redis transport](./configuration.md#redis-transport), the stream entry format under [publish through Redis](./wire-protocol.md#publish-through-redis), and the proxy setup under [reverse proxies](./reverse-proxies.md).
 
 ## Relay subscription changes
 

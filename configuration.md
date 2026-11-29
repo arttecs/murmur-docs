@@ -19,7 +19,7 @@ The `redis` driver is described in [Redis driver](./redis.md), and custom driver
 
 ## Server
 
-[Running in production](./production.md) covers the proxy, connection limits, shutdown, and logging these settings control.
+See [reverse proxies](./reverse-proxies.md) for proxy configuration and [running in production](./production.md) for connection limits, shutdown, and logging.
 
 | Key | Environment variable | Default | Purpose |
 | --- | --- | --- | --- |
