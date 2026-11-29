@@ -52,14 +52,14 @@ Set `MURMUR_WORKERS` to configure it without the option. The value ranges from 1
 
 Several workers require `ext-pcntl` and a fixed port. On Linux the kernel balances new connections between the workers. Other operating systems accept the option but do not balance connections, so use it there only for development.
 
-Size the limits per process. `server.max_connections`, `server.max_sockets`, and `server.max_buffer_bytes` apply to each worker, so four workers with the default limit accept up to 3,600 SSE connections. PHP options passed on the command line with `php -d` do not reach the workers. Set `memory_limit` and extensions such as `ext-ev` in `php.ini`.
+Size the limits per process. `server.max_connections`, `server.max_sockets`, and `server.max_buffer_bytes` apply to each worker, so four workers with the default limit accept up to 3,600 SSE connections. The presence member limit is the exception on the `http` driver: the supervisor enforces it across all workers. When a worker exits, the supervisor releases its presence members in batches instead of waiting for the leave grace period. Until released, they stay in member lists and count toward the limit. PHP options passed on the command line with `php -d` do not reach the workers. Set `memory_limit` and extensions such as `ext-ev` in `php.ini`.
 
 Both drivers support several workers:
 
 | Driver | How workers share events | Notes |
 | --- | --- | --- |
 | `redis` | Every worker reads the same Redis stream. | Live subscription changes need a subscription relay, as with [several nodes](./redis.md). Presence and client events work across workers. |
-| `http` | The supervisor assigns event IDs and replicates each publish to every worker. | Every worker keeps a full copy of the retained history, so memory for `server.log_size` events is used once per worker. Presence channels deliver events without the member list, and the server refuses to start with `MURMUR_CLIENT_EVENTS` enabled. Use the Redis driver for either feature. |
+| `http` | The supervisor assigns event IDs and replicates each publish to every worker. | Every worker keeps a full copy of the retained history, so memory for `server.log_size` events is used once per worker. Presence and client events work across workers through the supervisor. Client events stay on one host, including when an application relay is configured, and a worker that falls behind misses them instead of delaying the others. |
 
 With metrics snapshots or the lifecycle worker enabled, each worker reports as `<node>:<index>`.
 
