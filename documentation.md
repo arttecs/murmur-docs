@@ -20,6 +20,7 @@
     - [Migrating from Laravel Reverb](./migrate-from-reverb.md)
 - ## Operate
     - [Running in production](./production.md)
+    - [Reverse proxies](./reverse-proxies.md)
     - [Redis driver](./redis.md)
     - [Metrics](./metrics.md)
     - [Lifecycle events](./lifecycle.md)
