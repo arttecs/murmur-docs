@@ -6,7 +6,7 @@ Enable best-effort Laravel events for authorized SSE connections that open or cl
 
 Set `MURMUR_LIFECYCLE_EVENTS=true` on each Murmur server and restart it. Laravel dispatches `Arttecs\Murmur\Events\ConnectionOpened` when an authorized SSE connection joins the hub and `Arttecs\Murmur\Events\ConnectionClosed` when it closes. Rejected subscriptions emit no lifecycle events. If initial replay fails, the server records an open followed by a close with reason `error`, even though the browser never received `murmur.attached`.
 
-The settings are listed under [lifecycle worker](./configuration.md#lifecycle-worker). Lifecycle events do not provide presence channels. See [what belongs on Reverb](./reverb.md#what-belongs-on-reverb).
+The settings are listed under [lifecycle worker](./configuration.md#lifecycle-worker). Use [presence channels](./presence-channels.md) for signed user membership.
 
 ## Event fields and identity
 

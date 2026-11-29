@@ -4,7 +4,7 @@ Check which PHP interfaces Murmur covers with semantic versioning and what its S
 
 ## Version 1 limits
 
-- Murmur supports SSE subscriptions. WebSockets and Laravel presence channels are unsupported. See [which features need presence channels](./reverb.md#what-belongs-on-reverb).
+- Murmur supports SSE subscriptions. The HTTP and Redis drivers support [presence channels](./presence-channels.md) and opt-in [client events](./configuration.md#presence-and-client-events). WebSockets are unsupported.
 - The `http` driver runs on a single Murmur node and keeps its bounded history in memory. Restarting that node clears its history. The [`redis` driver](./redis.md) supports multiple Murmur nodes with a shared history in Redis.
 - With the `http` driver and the default cursor margin, a stream created during the server's first second may receive a spurious `murmur.gap` event because its initial cursor predates the in-memory history.
 

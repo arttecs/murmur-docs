@@ -4,9 +4,9 @@ Migrate from Laravel Reverb to Murmur by switching the broadcast connection and 
 
 ## Switch to SSE
 
-Murmur also runs [alongside Reverb](./reverb.md). Replace Reverb when your application uses no presence channels or client events and you prefer to run one server.
+Murmur also runs [alongside Reverb](./reverb.md). To run one server, check the presence and client-event differences below.
 
-Keep your Laravel broadcast events, `routes/channels.php` authorization callbacks, and `Channel` and `PrivateChannel` classes. Set `BROADCAST_CONNECTION=murmur` and start `php artisan murmur:serve`. The app and server use one `MURMUR_SECRET` in place of the Reverb app ID, key, and secret. See [Laravel broadcasting](./broadcasting.md) and [private channels](./private-channels.md).
+Keep your Laravel broadcast events, `routes/channels.php` authorization callbacks, and `Channel`, `PrivateChannel`, and `PresenceChannel` classes. Set `BROADCAST_CONNECTION=murmur` and start `php artisan murmur:serve`. The app and server use one `MURMUR_SECRET` in place of the Reverb app ID, key, and secret. See [Laravel broadcasting](./broadcasting.md) and [private channels](./private-channels.md).
 
 Replace the Pusher-compatible browser transport with `@arttecs/murmur`. If your frontend uses Laravel Echo, use the [Murmur Echo connector](./laravel-echo.md). Keep the same Laravel `/broadcasting/auth` route and guards you used with Reverb. Murmur returns a subscription token for the authorized channel.
 
@@ -28,8 +28,12 @@ See the [Reverb configuration reference](https://github.com/laravel/docs/blob/13
 
 Reverb dispatches `ChannelCreated`, `ChannelRemoved`, `MessageReceived`, `MessageSent`, and `ConnectionPruned` in its server process. Synchronous listeners run there. `ConnectionPruned` covers stale connections removed by the periodic pruning job. Reverb prints connection establishment and closure only with `reverb:start --debug`. By default it uses a null logger. Murmur has no equivalents for Reverb's channel, message, or pruning events. For best-effort notifications about authorized SSE streams, enable Murmur's [lifecycle events](./lifecycle.md) and listen for `ConnectionOpened` and `ConnectionClosed` in its separate Artisan worker. [Reverb events](https://github.com/laravel/reverb/tree/68dbcd38fdcb4147c7043c4c844156f42d880264/src/Events) and [debugging](https://laravel.com/docs/reverb#debugging).
 
-Presence channels, client events (whispers), multiple apps, and a Pusher-compatible HTTP API are unsupported in this version. If your application depends on presence channels or whispers, keep Reverb for those channels and [run both connections](./reverb.md#use-both-in-one-application).
+Multiple apps and a Pusher-compatible HTTP API are unsupported.
+
+### Presence channels
+
+Keep `Echo.join(name)` and the `here`, `joining`, and `leaving` callbacks. Murmur authorizes with signed member tokens. Each user ID appears once across streams. Member info stays fixed until the member fully leaves, and the last stream leaving starts a configurable grace period. Murmur sends no separate `me` field. A new ID can receive `full` while ordinary broadcasts continue. Use your application identity for the current user and handle presence errors through the channel's `error()` callback. See [Presence channels](./presence-channels.md) and [Echo callback payloads](./laravel-echo.md#presence-channels).
 
 ### Client events (whispers)
 
-Murmur does not support whispers. Send the action to your Laravel application over HTTP, authorize it there, and broadcast the resulting event to the appropriate topic.
+Enable `MURMUR_CLIENT_EVENTS` and live subscriptions, then keep `whisper()` and `listenForWhisper()` on private and presence channels. Use `listenForWhisper('x', callback)` to receive whispers. Murmur routes `listen('.client-x')` to ordinary broadcasts only. Each send uses HTTP and is best effort. See [client events](./laravel-echo.md#client-events).

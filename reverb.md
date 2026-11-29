@@ -11,24 +11,15 @@ Reverb speaks the Pusher protocol over WebSockets, which carry messages in both 
 | Feature | Connection |
 | --- | --- |
 | Public and private channels | Either |
-| Presence channels | Reverb |
-| Client events (whispers) | Reverb |
+| Presence channels | Either |
+| Client events (whispers) | Either. Enable client events explicitly on Murmur. |
 | Several apps on one server | Reverb |
 | Replay of events missed while offline | Murmur |
 | Named [streams](./streams.md) with an end marker | Murmur |
 
 ## What belongs on Reverb
 
-A presence channel knows who is subscribed right now and tells every member when someone joins or leaves. You need one when the interface shows other people:
-
-- The list of people online in a chat room.
-- Avatars of everyone viewing the same document.
-- A warning that a colleague is editing the same record.
-- A viewer count on a live stream or auction.
-- A lobby that shows who has joined before a game or meeting starts.
-- A support console that shows whether the customer is still on the page.
-
-These features often come with client events, such as a typing indicator or a shared cursor, which browsers send to each other over the WebSocket.
+Use Reverb for the Pusher protocol, several apps on one server, or bidirectional WebSocket traffic. Murmur supports [presence channels](./presence-channels.md) for features such as room rosters and [client events](./laravel-echo.md#client-events) for messages such as typing indicators. Each Murmur whisper uses an HTTP request.
 
 ## What belongs on Murmur
 

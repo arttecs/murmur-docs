@@ -65,6 +65,6 @@ Murmur keeps a bounded history, replays it on reconnect, and sends a `murmur.gap
 
 Choose SSE when the server is the one talking. Notifications, order and job status, live feeds, dashboards, and streamed responses all fit, and messages from the client stay ordinary requests that Laravel authorizes like any other.
 
-Choose WebSockets when clients send frequent messages that are not worth an HTTP request each, such as cursor positions or typing indicators, or when you need Laravel presence channels. [Murmur and Laravel Reverb](./reverb.md) shows how to run both in one application.
+Choose WebSockets when clients send frequent messages that are not worth an HTTP request each, such as cursor positions or typing indicators. [Murmur and Laravel Reverb](./reverb.md) shows how to run both in one application.
 
 Polling is enough when updates are rare and a delay of one interval is acceptable.
