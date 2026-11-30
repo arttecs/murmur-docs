@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/arttecs/murmur/discussions
+    about: Ask a question or discuss an idea about Murmur.
+  - name: Bug in the package
+    url: https://github.com/arttecs/murmur/issues/new/choose
+    about: Report a bug or request a feature in the PHP package or the JavaScript client.
+  - name: Security vulnerability
+    url: https://github.com/arttecs/murmur/security/policy
+    about: Report vulnerabilities privately. Do not open a public issue.

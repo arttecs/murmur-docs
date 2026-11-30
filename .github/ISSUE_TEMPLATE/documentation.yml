@@ -1,0 +1,34 @@
+name: Documentation problem
+description: Report an error, an outdated example, or a gap in the documentation.
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities here. Follow the [security policy](https://github.com/arttecs/murmur/security/policy).
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The URL of the page and the section heading.
+      placeholder: https://murmur.arttecs.com/docs/production/#health-and-readiness
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Murmur version
+      description: The package version you are using, if the problem depends on it.
+      placeholder: 0.1.3
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: What the page says, and what you expected to find.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested text
+      description: The wording or example you would use instead, if you have one.

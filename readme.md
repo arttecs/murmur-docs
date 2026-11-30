@@ -8,7 +8,7 @@ Each topic is a Markdown file at the repository root. The lowercase filename bec
 
 The changelog entry points to the published page because the site generates it from the [package changelog](https://github.com/arttecs/murmur/blob/main/CHANGELOG.md). Keep that entry as an absolute link so it works on GitHub.
 
-Each version line has its own branch. The default branch, `0.x`, documents current stable 0.x releases. Send changes to the branch for the version they describe. See the [contribution guide](./contributions.md).
+Each version line has its own branch. The default branch, `0.x`, documents current stable 0.x releases. The `next` branch collects documentation for unreleased changes and is not published. Send changes to the branch for the version they describe. See the [contribution guide](./contributions.md).
 
 ## Authoring
 
@@ -17,14 +17,9 @@ Each version line has its own branch. The default branch, `0.x`, documents curre
 - Use GitHub Markdown tables and blockquote alerts with `[!NOTE]`, `[!TIP]`, `[!WARNING]`, or `[!CAUTION]`.
 - Give each code fence a language. Add `filename=".env"` to show a filename and `{2,4-6}` to highlight one-based lines or ranges. Add a distinct `tab="…"` label to each consecutive alternative. Add the same `group="…"` to the alternatives if the choice should carry across pages. GitHub displays the fences individually.
 
-## Local preview
+## Preview and checks
 
-Clone [murmur-site](https://github.com/arttecs/murmur-site) and [murmur](https://github.com/arttecs/murmur) alongside this repository. From the site checkout, run the following commands.
-
-```sh
-npm ci
-MURMUR_DOCS_DIR=../murmur-docs MURMUR_CHANGELOG_FILE=../murmur/CHANGELOG.md npm run dev
-```
+Preview a change with GitHub's Markdown rendering, which shows the headings, tables, alerts, and code fences the site uses. The published site is rebuilt from this repository after a change is merged.
 
 Run `node .github/scripts/check-links.mjs` from this repository to check the navigation and relative links.
 

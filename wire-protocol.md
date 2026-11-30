@@ -97,7 +97,11 @@ IDs use `<milliseconds>-<sequence>`. A received cursor must contain 1–18 decim
 
 For a reconnect, send the latest ID received as the `Last-Event-ID` HTTP header or `lastEventId` in the query (GET) or JSON body (POST). When both are valid, the header wins. Invalid cursors are ignored.
 
-Without a valid cursor, the server registers the subscription for live delivery before sending `murmur.connected`. It can send events dispatched during the tail sample before `murmur.attached`. Delivery is guaranteed only for matching events published after the client has received `murmur.attached`, while the subscription stays active and subject to sender exclusion and any signalled loss of live history. On Redis, an event published after the server registers the subscription can still be dropped if its ID is at or below the sampled tail and the reader dispatches it after the marker. Wait for `murmur.attached` before fetching initial state or invoking subscribed callbacks.
+Without a valid cursor, the server registers the subscription for live delivery before sending `murmur.connected`. It can send events dispatched during the tail sample before `murmur.attached`. On topics that are not in `fresh`, a matching event published after the client has received `murmur.connected` is delivered exactly once, before or after `murmur.attached`, while the subscription stays active and subject to sender exclusion and any signalled loss of live history. This applies to the in-memory log, to replicated workers, and to Redis.
+
+On Redis, a stream that requests both fresh and other topics is held until the server's reader reaches the sampled tail, so events on the other topics arrive before the marker. If that wait reaches the query deadline, the stream still attaches at the sampled tail. On that stream only, an event at or below the sampled tail that the reader dispatches after the marker can be dropped. Resuming from the marker's ID never replays events that `fresh` suppressed.
+
+Wait for `murmur.attached` before fetching initial state or invoking subscribed callbacks.
 
 Replay sends retained matching events with IDs strictly greater than the cursor and at or before the sampled tail, in log order. When `fresh` is present, every entry must also appear in `topics`. Fresh topics deliver only events strictly after the sampled tail. With a cursor, the other topics replay from it. Every connection samples the tail, including one without a cursor or with only fresh topics. Redis uses one tail read within the existing query deadline, with no history lookup when there are no topics to replay. A failed tail sample closes the stream through the same path as a failed replay. The initial `murmur.connected` may arrive while the sample is pending. When replay fails before the attach marker, lifecycle delivery can still report `ConnectionOpened` followed by `ConnectionClosed` with reason `error`.
 
@@ -110,7 +114,7 @@ data: {}
 
 ```
 
-The marker's ID is the sampled tail or the highest ID already written on this connection, whichever is greater. This also applies after a gap and when the requested cursor was ahead of the tail. Treat it as a control frame and process it before applying any ID de-duplication. A numbered marker resets the client's newest ID even if it equals the last replayed ID or is lower than the cursor sent on the request. The server withholds subsequent numbered events at or before the marker's ID, including entries arriving late from the Redis reader. The marker's bytes count toward `murmur_bytes_sent_total`, and the event and replay counters count event frames, including numbered presence transitions.
+The marker's ID is the sampled tail or the highest ID already written on this connection, whichever is greater. On Redis, a stream without a cursor and without fresh topics uses the reader's position in place of a sampled tail that is ahead of it, so entries the reader has yet to dispatch arrive after the marker. This also applies after a gap and when the requested cursor was ahead of the tail. Treat it as a control frame and process it before applying any ID de-duplication. A numbered marker resets the client's newest ID even if it equals the last replayed ID or is lower than the cursor sent on the request. The server withholds subsequent numbered events at or before the marker's ID, including entries arriving late from the Redis reader. The marker's bytes count toward `murmur_bytes_sent_total`, and the event and replay counters count event frames, including numbered presence transitions.
 
 The marker omits `id:` when the server has neither position, for example on an empty log. An unnumbered marker acknowledges attachment without changing the client's cursor. A client that connects without a cursor on an empty log has no resume point until it receives a numbered frame.
 
@@ -312,8 +316,12 @@ The raw body may be at most `server.max_payload_bytes` bytes, 65536 by default, 
 | 413 | Body above the byte limit. |
 | 422 | A malformed body, including invalid JSON, topic, topic list, event name, or exclusion socket ID, or a reserved `murmur.` event name other than `murmur.end`. Nothing is appended. |
 | 404 | HTTP publishing is unavailable on this server, including with the Redis driver. |
+| 503 | Only with [several workers](./production.md#several-workers-on-one-port). The publish was not appended. Retrying is safe. |
+| 504 | Only with several workers. The worker stopped waiting for the supervisor's answer. The publish may have been appended, so a retry can duplicate it. |
 
 A 422 for an invalid payload carries `X-Murmur-Publish-Topics` with the server's topic limit. A server from before `topics` existed answers 422 without that header, which is how a publisher tells the two apart.
+
+With several workers, a publisher can send `X-Murmur-Publish-Timeout` with its total request deadline in milliseconds, as an integer from 100 to 5000. The worker then answers 503 or 504 before the publisher gives up, which keeps the outcome known whenever possible. The server ignores other values and uses its own deadline. The Laravel HTTP publisher sends the header when `http.timeout` is at most 5 seconds.
 
 A route failure can return 500. Publish error responses have empty bodies at the Murmur route level. The HTTP parser and intermediaries may produce their own responses.
 
