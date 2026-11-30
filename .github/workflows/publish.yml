@@ -2,7 +2,7 @@ name: Rebuild the documentation site
 
 on:
   push:
-    branches: [0.x]
+    branches: [0.x, next]
 
 permissions: {}
 
