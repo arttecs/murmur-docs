@@ -63,6 +63,8 @@ See [reverse proxies](./reverse-proxies.md) for proxy configuration and [running
 | `server.whispers_per_minute` | `MURMUR_WHISPERS_PER_MINUTE` | `300` | Per-stream whisper rate. Integer from 1 through 1,000,000. |
 | `server.whisper_sends_per_minute` | `MURMUR_WHISPER_SENDS_PER_MINUTE` | `6000` | Node budgets for accepting and forwarding whispers and admitting forwarded requests from each sending node. Integer from 1 through 1,000,000. |
 
+The buffer limit counts output the client has not taken yet. On a plain TCP listener, the default, it counts the bytes the kernel has not accepted for that socket: a burst larger than the limit is delivered while the kernel accepts it, and the stream closes as `slow_consumer` once the queued bytes exceed the limit. Whisper dropping and presence snapshot pacing follow the same queue.
+
 With presence enabled, startup requires `MURMUR_MAX_BUFFER_BYTES` of at least eight times the sum of the member byte limit and 768 bytes. The default member limit requires 22,528 bytes. See [Redis presence](./redis.md#presence) for the additional stream key, payload, and ACL requirements.
 
 With client events enabled, startup refuses disabled live subscriptions, a whisper body limit above the publish payload limit, or a subscription relay without Redis fan-out.
