@@ -8,7 +8,7 @@ Each topic is a Markdown file at the repository root. The lowercase filename bec
 
 The changelog entry points to the published page because the site generates it from the [package changelog](https://github.com/arttecs/murmur/blob/main/CHANGELOG.md). Keep that entry as an absolute link so it works on GitHub.
 
-Each version line has its own branch. The default branch, `0.x`, documents current stable 0.x releases. Send changes to the branch for the version they describe. See the [contribution guide](./contributions.md).
+Each version line has its own branch. The default branch, `0.x`, documents current stable 0.x releases. The `next` branch collects documentation for unreleased changes and is not published. Send changes to the branch for the version they describe. See the [contribution guide](./contributions.md).
 
 ## Authoring
 
