@@ -1,15 +1,15 @@
 # Running in production
 
-Run the Murmur SSE server in production behind nginx with buffering disabled, readiness probes, graceful shutdown, and process supervision.
+Run the Murmur SSE server in production behind a reverse proxy with buffering disabled, readiness probes, graceful shutdown, and process supervision.
 
 ## Reverse proxy and network access
 
-Run Murmur behind a reverse proxy. The default empty origin allowlist serves requests that omit the `Origin` header, including typical same-origin EventSource requests. To serve a browser application from another origin, set `MURMUR_ALLOWED_ORIGINS` to its scheme, host, and non-default port, with no trailing slash. Write internationalised hosts in punycode. The server canonicalizes numeric ports and bracketed IPv6 literals, so `[::1]` and `[0:0:0:0:0:0:0:1]` match. Requests with an unlisted origin receive 403. Use `*` only when every origin should be allowed.
+Run Murmur behind a reverse proxy. The server accepts requests without an `Origin` header and requests whose origin matches `MURMUR_PUBLIC_URL`, even with the default empty origin allowlist. To serve a browser application from another origin, set `MURMUR_ALLOWED_ORIGINS` to its scheme, host, and non-default port, with no trailing slash. Write internationalised hosts in punycode. The server canonicalizes numeric ports and bracketed IPv6 literals, so `[::1]` and `[0:0:0:0:0:0:0:1]` match. Requests from other origins outside the allowlist receive 403. Use `*` only when every origin should be allowed.
 
 > [!WARNING]
 > Keep `POST /publish` on a trusted network. A signed request is replayable within the default 60-second timestamp tolerance.
 
-[Server-Sent Events](./server-sent-events.md#what-to-plan-for) describes what a proxy must do for a stream, including HTTP/2. Review the [deployment controls](./security.md#deployment-controls) before exposing the server.
+Use the [reverse proxy recipes](./reverse-proxies.md) to configure HTTP/2, stream flushing, and private routes. Review the [deployment controls](./security.md#deployment-controls) before exposing the server.
 
 ## Event loops and connection limits
 
@@ -19,6 +19,8 @@ The limits are listed under [server settings](./configuration.md#server). To ser
 
 > [!NOTE]
 > `react/event-loop` 1.6.0 calls `@uv_timer_stop()` on one-shot timers that have already fired, and `ext-uv` (seen with 0.3.1) raises a notice that the `@` operator silences. Pest's printer still lists suppressed notices, so test runs on `ext-uv` report them even though they pass. The same extension lets a timer cancelled after it is due still run. Murmur ignores those callbacks and repeats periodic work with one-shot timers, so the suppressed notice is raised on every heartbeat, lag sample, and worker tick.
+
+With [tab sharing](./javascript.md#share-one-connection-between-tabs), one active group generally uses one SSE connection instead of one per subscribed tab. Size `server.max_connections` for active groups, unshared clients and independent streams, and allow up to two connections per group while a replaced leader’s stream is still open. If the replaced leader was frozen before its `freeze` handler could run, its stream can stay open until the tab runs again or the browser drops it. Browser-facing HTTP/2 or HTTP/3 at the proxy removes the six-connection HTTP/1.1 limit even without sharing. Sharing can still reduce upstream connections, file descriptor use, and per-stream buffers when users open many tabs.
 
 ## Connection bursts
 
@@ -65,6 +67,10 @@ With metrics snapshots or the lifecycle worker enabled, each worker reports as `
 
 In the package's benchmark on one machine, with 12,000 subscribers on one topic receiving 30 events per second, a single process delivered with a median latency of 0.4 to 0.8 seconds on the `redis` driver and fell behind on the `http` driver. Four workers delivered with a median latency under 20 ms and a 99th percentile under 55 ms. Eight workers reached a median of 12 ms and a 99th percentile of 20 ms. Measure with your own payloads and hardware before sizing.
 
+## Presence and client events across workers
+
+With the Redis driver, `murmur:serve --workers=N` uses the same Redis presence store across workers. Use matching presence limits and leave grace on every worker and node. Check the full stream key, payload limit, and Redis permissions before enabling [Redis presence](./redis.md#presence). For [client events](./redis.md#client-events), keep node clocks synchronized and allow `POST` and `OPTIONS` on `/sse/whisper` through the proxy. Whisper budgets apply per process, with additional limits per stream and per sending node.
+
 ## Health and readiness
 
 Use `GET /health` for liveness. It returns HTTP 200 with `"status":"ok"` and the current number of SSE subscriptions in `connections`. Use `GET /ready` to decide where to route new subscriptions. It returns HTTP 200 with `{"status":"ready"}` while the listener and live log are ready, and 503 with `{"status":"unavailable"}` when the live log is unavailable or the server is draining. A Redis-backed server starts listening after it can resolve its starting cursor.
@@ -87,24 +93,6 @@ The package development checks include a [Docker smoke test](https://github.com/
 ## Graceful shutdown
 
 With `ext-pcntl` enabled in CLI PHP, `SIGTERM` and `SIGINT` stop new TCP connections and start graceful shutdown. Existing SSE streams finish at evenly spaced intervals across `MURMUR_SHUTDOWN_SPREAD`, 2 seconds by default. Each receives a final SSE `retry:` hint between `MURMUR_RETRY_MS` and twice that value. Set the spread to zero to end streams together. Keep it below `MURMUR_SHUTDOWN_GRACE`, which defaults to 5 seconds and bounds how long remaining sockets can stay open.
-
-## Nginx
-
-Proxy `/sse` to Murmur and disable buffering so events reach subscribers as they arrive. Set `MURMUR_PUBLIC_URL` to the external base URL. With the `http` driver, point `MURMUR_PUBLISH_URL` at the internal server address.
-
-> [!WARNING]
-> The `token` and `connection` parameters travel in the `/sse` query string. Exclude that query string from proxy and load balancer logs and traces. Avoid logging `X-Socket-ID` on Laravel requests as well.
-
-```nginx {2,6}
-location = /sse {
-    access_log off;
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_buffering off;
-    proxy_read_timeout 1h;
-}
-```
 
 ## Supervisor
 

@@ -14,9 +14,21 @@ MURMUR_PUBLIC_URL=https://events.example.com
 
 Configure the Laravel connection named by `MURMUR_REDIS_CONNECTION` to reach the same Redis instance and database. Laravel appends events to the stream using that connection. Both sides use `database.redis.options.prefix` followed by `murmur.redis.stream` as the stream key. Keep these settings and `murmur.server.log_size` identical in the app and on every node, and enter the stream name without the prefix in `murmur.redis.stream`. The app uses the log size to trim the stream with `MAXLEN ~`. Each Murmur node uses Redis stream metadata to detect whether a reconnecting subscriber's cursor predates the retained history.
 
-Run `php artisan murmur:serve` on each node and route `/sse` through a load balancer with response buffering disabled. With the Redis driver, a node starts listening only after it can reach Redis and resolve its starting cursor. It logs one message while waiting for Redis. A node listens on `127.0.0.1` by default, so set `MURMUR_HOST` to an address the load balancer can reach. Set `MURMUR_PUBLIC_URL` to the load balancer's public base URL. Each node reads the same stream, so a reconnect can resume on any node while its cursor is retained. The Redis driver disables the server's `POST /publish` endpoint.
+Run `php artisan murmur:serve` on each node and route `/sse` through a load balancer with response buffering disabled. Route `POST` and `OPTIONS` on `/sse/subscriptions` for live changes and on `/sse/whisper` when client events are enabled. With the Redis driver, a node starts listening only after it can reach Redis and resolve its starting cursor. It logs one message while waiting for Redis. A node listens on `127.0.0.1` by default, so set `MURMUR_HOST` to an address the load balancer can reach. Set `MURMUR_PUBLIC_URL` to the load balancer's public base URL. Each node reads the same stream, so a reconnect can resume on any node while its cursor is retained. The Redis driver disables the server's `POST /publish` endpoint.
 
-The settings are listed under [Redis transport](./configuration.md#redis-transport), the stream entry format under [publish through Redis](./wire-protocol.md#publish-through-redis), and the proxy setup under [running in production](./production.md).
+The settings are listed under [Redis transport](./configuration.md#redis-transport), the stream entry format under [publish through Redis](./wire-protocol.md#publish-through-redis), and the proxy setup under [reverse proxies](./reverse-proxies.md).
+
+## Relay subscription changes
+
+Route `POST /sse/subscriptions` to the same Murmur pool as `/sse`. The receiving node authorizes the request and uses Redis Pub/Sub to send the desired topics and verified grants to the node that owns the stream. Nodes authenticate relay messages with `MURMUR_SECRET`. Use the same `MURMUR_REDIS_RELAY_PREFIX` on nodes serving the same deployment. Sticky sessions are optional.
+
+If the relay cannot reach the owner, returns no usable reply, or exhausts its outbound budget, the request returns 404 with `connection_not_found`. The JavaScript client can reconnect with its desired topics and replay cursor. See [live changes](./wire-protocol.md#change-subscriptions) and [relay metrics](./metrics.md#metric-names).
+
+## Sender exclusion during upgrades
+
+For [tab exclusion](./wire-protocol.md#sender-exclusion), publishers store the bare connection ID in `except` and the suffix in `except_tab`. Updated readers combine the fields for live delivery and replay. A reader on the previous release ignores `except_tab` and skips all streams with the stored connection ID. During a rolling upgrade or rollback, this excludes every tab of a matching shared stream on an older node.
+
+A Laravel publisher on v0.1.3 ignores a tab-suffixed socket ID in `toOthers()`, so every subscribed tab receives the event, including the sender. Passing a suffixed ID directly to that version’s `Murmur::publish()` throws `InvalidArgumentException`. Upgrade Laravel publishers before SSE nodes. When rolling back, roll back SSE nodes first.
 
 ## Reader outages and replay
 
@@ -34,3 +46,19 @@ Murmur uses one global Redis stream for all topics. A subscriber can resume with
 ## Redis Sentinel and Cluster
 
 The server's `clue/redis-react` client connects to one endpoint. It supports `redis://` over TCP, `rediss://` over TLS, and `redis+unix://` for a Unix socket. It supports password-only `AUTH` and database selection through the URI. Redis ACL usernames, Sentinel discovery, and Cluster slot routing and redirects are unsupported by this client. For failover, give Murmur a stable endpoint or proxy that routes to the writable primary and supports blocking stream reads. Configure Laravel's publishing connection to reach the same Redis database. [Client documentation](https://github.com/clue/reactphp-redis/blob/v2.8.0/README.md), [connection source](https://github.com/clue/reactphp-redis/blob/v2.8.0/src/Factory.php), [Redis reply handling](https://github.com/clue/reactphp-redis/blob/v2.8.0/src/StreamingClient.php).
+
+## Presence
+
+All Murmur nodes and workers using the same stream must share the presence settings. Redis stores member records and connection reference counts by topic, with per-node indexes for cleanup. Lua scripts serialize joins and leaves with their stream writes. The first reference creates the member and appends a joined event. Removing the last reference appends a left event. A join samples the snapshot and the log tail in the same script.
+
+Nodes renew their lease and check for dead nodes every 5 seconds. Redis time determines whether a heartbeat is more than 15 seconds old. A surviving node reaps the dead node's entries in batches and appends leave events as member reference counts reach zero. Nodes can refresh their snapshots after reaping changes the membership generation. When the presence store cannot complete a membership operation, the server can report `unavailable` and retry. Membership retries start at 250 milliseconds and double up to 5 seconds. Clients retain their last list until an update arrives.
+
+The full Redis stream key, including Laravel's prefix, must have a nonempty Redis hash tag or contain no braces. With a tag, Murmur reuses it for the presence keys. With no braces, Murmur uses the full stream key as the tag. This puts the stream and all keys touched by presence scripts in the same Redis Cluster slot. The server also checks that the payload limit fits a maximal joined event. Set it to at least the member byte limit plus 411 bytes, or 2,459 bytes with the default member limit.
+
+In addition to event transport permissions, the server's Redis credentials must allow `EVALSHA`, `EVAL`, `TIME`, `XADD`, `XREVRANGE`, `HGET`, `HSET`, `HDEL`, `HGETALL`, `HVALS`, `HLEN`, `HINCRBY`, `SADD`, `SREM`, `SCARD`, `SRANDMEMBER`, `ZADD`, `ZSCORE`, `ZRANGEBYSCORE`, `ZREM`, `HSETNX`, and `EXPIRE` on the applicable keys. See [presence settings](./configuration.md#presence-and-client-events).
+
+## Client events
+
+The entry node forwards a whisper to the stream owner, which checks current authorization and sends the accepted frame through Redis Pub/Sub on `<relay prefix>:whisper`. Each node skips unsubscribed topics and verifies the signed message and topic before local delivery. Keep node clocks synchronized. Nodes discard messages more than 60 seconds old or more than 60 seconds in the future, and report observed clock skew at most once per minute.
+
+The built-in Redis relay uses separate `<relay prefix>:<node>:whisper` channels for forwarded requests and replies, with separate budgets from live subscription changes. The shared fan-out and the forwarding path each cap concurrent pending operations at 1,000. A custom relay carries forwarded whispers on its own transport alongside changes, and still requires the Redis event log for shared fan-out. Give the server Redis Pub/Sub permissions for the whisper channels when enabling client events. Whispers are best effort and have no replay.

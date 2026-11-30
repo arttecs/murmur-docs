@@ -11,24 +11,15 @@ Reverb speaks the Pusher protocol over WebSockets, which carry messages in both 
 | Feature | Connection |
 | --- | --- |
 | Public and private channels | Either |
-| Presence channels | Reverb |
-| Client events (whispers) | Reverb |
+| Presence channels | Either |
+| Client events (whispers) | Either. Enable client events explicitly on Murmur. |
 | Several apps on one server | Reverb |
 | Replay of events missed while offline | Murmur |
 | Named [streams](./streams.md) with an end marker | Murmur |
 
 ## What belongs on Reverb
 
-A presence channel knows who is subscribed right now and tells every member when someone joins or leaves. You need one when the interface shows other people:
-
-- The list of people online in a chat room.
-- Avatars of everyone viewing the same document.
-- A warning that a colleague is editing the same record.
-- A viewer count on a live stream or auction.
-- A lobby that shows who has joined before a game or meeting starts.
-- A support console that shows whether the customer is still on the page.
-
-These features often come with client events, such as a typing indicator or a shared cursor, which browsers send to each other over the WebSocket.
+Use Reverb for the Pusher protocol, several apps on one server, or bidirectional WebSocket traffic. Murmur supports [presence channels](./presence-channels.md) for features such as room rosters and [client events](./laravel-echo.md#client-events) for messages such as typing indicators. Each Murmur whisper uses an HTTP request.
 
 ## What belongs on Murmur
 
@@ -133,7 +124,7 @@ export const murmur = new Echo({
 
 ### Send the right socket ID
 
-`toOthers()` excludes the connection named in the request's `X-Socket-ID` header, and that ID has to belong to the server that delivers the event. Each Echo instance installs request interceptors that set this header on axios, Vue, jQuery, and Turbo requests, so two instances overwrite each other.
+`toOthers()` uses the request's `X-Socket-ID` header. Send the socket ID from the server that delivers the event. Murmur supports [tab-suffixed socket IDs](./broadcasting.md#exclude-the-sender) for shared streams. Each Echo instance installs request interceptors that set this header on axios, Vue, jQuery, and Turbo requests, so two instances overwrite each other.
 
 If only one connection broadcasts with `toOthers()`, pass `withoutInterceptors: true` to the other Echo instance. If both do, pass it to both instances and set the header on each request with the ID of the instance that receives the broadcast.
 
@@ -141,6 +132,6 @@ If only one connection broadcasts with `toOthers()`, pass `withoutInterceptors: 
 axios.post('/orders/42/ship', {}, { headers: { 'X-Socket-ID': murmur.socketId() } })
 ```
 
-Murmur ignores a socket ID that is not one of its [connection IDs](./broadcasting.md#exclude-the-sender). A Murmur broadcast that arrives with a Reverb socket ID is delivered to every subscriber, including the sender.
+Murmur ignores a socket ID that does not follow its [socket ID format](./wire-protocol.md#sender-exclusion). A Murmur broadcast that arrives with a Reverb socket ID is delivered to every subscriber, including the sender.
 
 If your application uses none of the Reverb features above and you prefer to run one server, [Migrating from Laravel Reverb](./migrate-from-reverb.md) describes that option.

@@ -4,15 +4,19 @@ Check which PHP interfaces Murmur covers with semantic versioning and what its S
 
 ## Version 1 limits
 
-- Murmur supports SSE subscriptions. WebSockets and Laravel presence channels are unsupported. See [which features need presence channels](./reverb.md#what-belongs-on-reverb).
+- Murmur supports SSE subscriptions. The HTTP and Redis drivers support [presence channels](./presence-channels.md) and opt-in [client events](./configuration.md#presence-and-client-events). WebSockets are unsupported.
 - The `http` driver runs on a single Murmur node and keeps its bounded history in memory. Restarting that node clears its history. The [`redis` driver](./redis.md) supports multiple Murmur nodes with a shared history in Redis.
 - With the `http` driver and the default cursor margin, a stream created during the server's first second may receive a spurious `murmur.gap` event because its initial cursor predates the in-memory history.
+
+A client sharing a connection can use tab-scoped sender exclusion when the server advertises `tab-exclusion`. With an older server it uses a plain connection ID, so sender exclusion covers the whole group. See [Redis sender exclusion during upgrades](./redis.md#sender-exclusion-during-upgrades).
+
+A Laravel publisher on v0.1.3 ignores a tab-suffixed socket ID in `toOthers()`, so every subscribed tab receives the event, including the sender. Passing a suffixed ID directly to that version’s `Murmur::publish()` throws `InvalidArgumentException`. Upgrade Laravel publishers before SSE nodes. When rolling back, roll back SSE nodes first.
 
 ## Public API
 
 Semantic versioning covers the `Murmur` facade and the public methods of `MurmurManager`, the `MurmurServiceProvider` class name, the types in `Contracts\` and `Exceptions\` (see [Extending Murmur](./extending.md)), configuration keys and environment variables, and public Artisan command names and options.
 
-It also covers `Events\ConnectionOpened`, `Events\ConnectionClosed`, `Server\Server`, `Server\ServerConfig`, `Server\Auth\Grant`, `Server\Metrics` (`snapshot()`, `value()`, `toPrometheus()`, and `names()`), `Server\Event`, `Server\EventId`, `Server\Replay`, `Stream`, the classes in `Testing\`, and the [wire protocol](./wire-protocol.md).
+It also covers `Events\ConnectionOpened`, `Events\ConnectionClosed`, `Server\Server`, `Server\ServerConfig`, `Server\Auth\Grant`, `Server\Auth\Member`, `Server\Metrics` (`snapshot()`, `value()`, `toPrometheus()`, and `names()`), `Server\Event`, `Server\EventId`, `Server\Replay`, `Stream`, the classes in `Testing\`, and the [wire protocol](./wire-protocol.md).
 
 The lifecycle recorder, worker, worker configuration, and hidden `murmur:worker` command are internal.
 
