@@ -11,6 +11,7 @@
 - ## Build with Murmur
     - [Laravel broadcasting](./broadcasting.md)
     - [Private channels and authorization](./private-channels.md)
+    - [Presence channels](./presence-channels.md)
     - [Streams](./streams.md)
     - [JavaScript client](./javascript.md)
     - [JavaScript authorization](./javascript-authorization.md)
@@ -19,6 +20,7 @@
     - [Migrating from Laravel Reverb](./migrate-from-reverb.md)
 - ## Operate
     - [Running in production](./production.md)
+    - [Reverse proxies](./reverse-proxies.md)
     - [Redis driver](./redis.md)
     - [Metrics](./metrics.md)
     - [Lifecycle events](./lifecycle.md)

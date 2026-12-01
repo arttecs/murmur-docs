@@ -82,10 +82,21 @@ php artisan murmur:forget-metrics
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
+| `murmur_subscription_changes_total` | counter | `status` | Responses from the live change handler by HTTP status. |
+| `murmur_subscription_changes_served_total` | counter | `path` | Change responses handled locally (`local`), answered by another node (`relay`), or left without a usable relay answer (`unanswered`). Early rejections, including relay rate limits, are counted only by status. |
+| `murmur_relay_healthy` | gauge | — | Present when a relay is configured and live subscriptions are enabled. 1 when it can receive messages, 0 otherwise. |
+| `murmur_relay_timeouts_total` | counter | — | Relay requests whose reply deadline elapsed. |
+| `murmur_presence_joins_total` | counter | — | Successful presence entry joins on this node. |
+| `murmur_presence_leaves_total` | counter | — | Successful presence entry removals on this node. |
+| `murmur_presence_failures_total` | counter | `reason` | Presence failures labeled `full`, `unavailable`, or `churn` when snapshot reconciliation exceeds the transition bound. |
+| `murmur_presence_entries` | gauge | — | Presence entries held by this node. Present when a presence tracker is active, as with presence enabled on the HTTP or Redis driver. |
+| `murmur_whispers_total` | counter | `status` | Responses from the enabled handler. Labels are `202`, `400`, `401`, `403`, `404`, `409`, `413`, `429`, and `503`. |
+| `murmur_whispers_delivered_total` | counter | — | Whisper frames delivered to subscribers. |
+| `murmur_whispers_dropped_total` | counter | `reason` | Drops labeled `stale`, `publish`, `budget`, `slow`, or `unauthenticated`. |
 | `murmur_connections_opened_total` | counter | — | SSE connections accepted. |
 | `murmur_connections_closed_total` | counter | — | SSE connections that ended. |
 | `murmur_connections_rejected_total` | counter | `status` | SSE requests rejected by HTTP status. |
-| `murmur_slow_consumers_total` | counter | — | Connections closed after exceeding the output buffer limit. |
+| `murmur_slow_consumers_total` | counter | — | Connections closed after exceeding the output buffer limit or after a presence snapshot queue makes no progress for 60 seconds. |
 | `murmur_events_received_total` | counter | — | Events delivered by the event log to the hub. |
 | `murmur_events_sent_total` | counter | — | Live and replayed event frames written to connections. |
 | `murmur_bytes_sent_total` | counter | — | Bytes of SSE output written to connections. |
@@ -98,6 +109,7 @@ php artisan murmur:forget-metrics
 | `murmur_lifecycle_dropped_total` | counter | — | Lifecycle records discarded or left unacknowledged when the worker stops. Unacknowledged records were already counted as sent and are counted here too, even if some of their listeners ran. |
 | `murmur_lifecycle_sent_total` | counter | — | Lifecycle records handed to the worker. A record still awaiting acknowledgement when the worker stops also counts as dropped. |
 | `murmur_errors_total` | counter | — | Errors reported, including rate-limited reports. |
+| `murmur_gc_collected_cycles_total` | counter | — | Reference cycles freed by the scheduled collections in `murmur:serve`. |
 | `murmur_connections` | gauge | — | Open SSE connections. |
 | `murmur_sockets` | gauge | — | Accepted TCP sockets currently open. |
 | `murmur_topics` | gauge | — | Topics with at least one subscriber. |

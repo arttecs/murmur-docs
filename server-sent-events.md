@@ -45,9 +45,9 @@ Murmur keeps a bounded history, replays it on reconnect, and sends a `murmur.gap
 
 ## What to plan for
 
-- **`EventSource` cannot set request headers.** A bearer token cannot travel in `Authorization`. Murmur sends [subscription tokens](./private-channels.md#subscribe-with-tokens) in the query string, so keep that query string out of your [proxy logs](./production.md#nginx).
-- **HTTP/1.1 allows six connections per origin.** Each open stream uses one of them in every tab of the same browser. Serve the stream over HTTP/2 at your proxy to multiplex them, and prefer one connection that carries many topics. The Murmur client shares [one connection](./javascript.md#channels) across all channels.
-- **Proxies buffer responses by default.** A buffering proxy holds events until its buffer fills. Disable buffering on the stream route, as in the [nginx example](./production.md#nginx).
+- **`EventSource` cannot set request headers.** A bearer token cannot travel in `Authorization`. EventSource sends Murmur subscription tokens in the query string. The fetch transport sends them in a JSON body. Keep both out of proxy logs. See [subscribe with tokens](./private-channels.md#subscribe-with-tokens) and [proxy logging guidance](./reverse-proxies.md#logging-and-client-ips).
+- **Browsers typically allow six HTTP/1.1 connections per origin.** Every open stream uses one slot in the browser’s pool for that origin. Serve the stream over HTTP/2 or HTTP/3 at the proxy to multiplex streams without that limit. The Murmur client uses one connection across channels and can also [share it across tabs](./javascript.md#share-one-connection-between-tabs).
+- **Some proxies buffer responses.** Buffering can delay events. Use a [reverse proxy recipe](./reverse-proxies.md) that flushes the stream as events arrive.
 - **Idle connections get closed.** Proxies and load balancers drop connections that stay silent. Murmur sends a heartbeat every 20 seconds by default. Keep `MURMUR_HEARTBEAT` below your proxy's idle timeout.
 - **The server keeps every stream open.** What one open stream costs depends on the server's concurrency model. See [Laravel event streams and Murmur](./laravel-event-streams.md).
 
@@ -65,6 +65,6 @@ Murmur keeps a bounded history, replays it on reconnect, and sends a `murmur.gap
 
 Choose SSE when the server is the one talking. Notifications, order and job status, live feeds, dashboards, and streamed responses all fit, and messages from the client stay ordinary requests that Laravel authorizes like any other.
 
-Choose WebSockets when clients send frequent messages that are not worth an HTTP request each, such as cursor positions or typing indicators, or when you need Laravel presence channels. [Murmur and Laravel Reverb](./reverb.md) shows how to run both in one application.
+Use Murmur’s opt-in [client events](./laravel-echo.md#client-events) for occasional messages such as typing indicators on private and presence channels. Choose WebSockets when frequent updates, such as shared cursor movement, need a persistent bidirectional connection. [Murmur and Laravel Reverb](./reverb.md) shows how to run both in one application.
 
 Polling is enough when updates are rare and a delay of one interval is acceptable.
