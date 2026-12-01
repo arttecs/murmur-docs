@@ -21,6 +21,6 @@ Each version line has its own branch. The default branch, `0.x`, documents curre
 
 Preview a change with GitHub's Markdown rendering, which shows the headings, tables, alerts, and code fences the site uses. The published site is rebuilt from this repository after a change is merged.
 
-Run `node .github/scripts/check-links.mjs` from this repository to check the navigation and relative links.
+Run `node .github/scripts/check-links.mjs` from this repository to check the navigation, each topic's title and lead sentence, and the relative links. The site build fails on a topic that breaks the title and lead rule, so the check enforces it on every pull request.
 
 The documentation is available under the [MIT License](./license.md).

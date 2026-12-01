@@ -119,9 +119,21 @@ for (const file of files.keys()) {
   if (!support.has(file) && !listed.has(file)) errors.push(`${file}: missing from documentation.md`);
 }
 
+const markup = /[\x60*\[\]<>]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|https?:\/\//u;
+for (const file of listed) {
+  if (file === 'next.md') errors.push('next.md: the site reserves this name for unreleased documentation');
+  const [title = '', gap, lead = '', after = ''] = files.get(file).split(/\r?\n/);
+  if (!/^# \S/.test(title) || markup.test(title.slice(2)) || gap !== '' || !/^[\p{L}\p{N}]/u.test(lead)
+    || /^\d+[.)] /.test(lead) || markup.test(lead) || after !== '') {
+    errors.push(`${file}:1: expected a plain H1, a blank line, and a plain-text lead sentence on one line`);
+  } else if (lead.length < 110 || lead.length > 155) {
+    errors.push(`${file}:3: the lead sentence has ${lead.length} characters, outside 110 to 155`);
+  }
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log(`Navigation and relative links passed for ${listed.size} topics and the published changelog.`);
+  console.log(`Navigation, topic leads and relative links passed for ${listed.size} topics and the published changelog.`);
 }
