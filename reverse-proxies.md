@@ -1,5 +1,7 @@
 # Reverse proxies
 
+Put Murmur behind nginx, Caddy, HAProxy, or Traefik with tested recipes for HTTPS, HTTP/2 and HTTP/3 that keep SSE streams unbuffered and long-lived.
+
 Terminate HTTPS at the proxy and use HTTP/1.1 from the proxy to Murmur. Murmur sends `Connection: close` on its streams. HTTP/2 and HTTP/3 multiplex requests that share a browser connection, including streams opened by different tabs. Keep enough concurrent stream slots for control requests as well as SSE. If clients reach the negotiated limit, use [tab sharing](./javascript.md#share-one-connection-between-tabs) or raise the proxy limit where supported, after sizing the proxy and Murmur for the extra streams. Each stream still uses an upstream socket.
 
 ## Common settings
