@@ -17,6 +17,8 @@ Reverb speaks the Pusher protocol over WebSockets, which carry messages in both 
 | Replay of events missed while offline | Murmur |
 | Named [streams](./streams.md) with an end marker | Murmur |
 
+For latency, memory, and CPU measurements of both servers, see [benchmarks](./benchmarks.md).
+
 ## What belongs on Reverb
 
 Use Reverb for the Pusher protocol, several apps on one server, or bidirectional WebSocket traffic. Murmur supports [presence channels](./presence-channels.md) for features such as room rosters and [client events](./laravel-echo.md#client-events) for messages such as typing indicators. Each Murmur whisper uses an HTTP request.
