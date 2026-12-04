@@ -71,6 +71,15 @@ In the package's benchmark on one machine, with 12,000 subscribers on one topic 
 
 With the Redis driver, `murmur:serve --workers=N` uses the same Redis presence store across workers. Use matching presence limits and leave grace on every worker and node. Check the full stream key, payload limit, and Redis permissions before enabling [Redis presence](./redis.md#presence). For [client events](./redis.md#client-events), keep node clocks synchronized and allow `POST` and `OPTIONS` on `/sse/whisper` through the proxy. Whisper budgets apply per process, with additional limits per stream and per sending node.
 
+## Several servers or pods
+
+Use the [Redis driver](./redis.md) when you run Murmur on more than one server or pod. All of them read the same Redis stream, so a client can reconnect to any of them and [replay](./wire-protocol.md#replay) the retained events it missed.
+
+> [!WARNING]
+> The `http` driver supports one server. Each server keeps its own history in memory, and an event reaches only the server that received the publish. A client that reconnects to another server can miss events without receiving `murmur.gap`. Sticky sessions do not fix this.
+
+[Several workers on one port](#several-workers-on-one-port) count as one server and work with both drivers.
+
 ## Health and readiness
 
 Use `GET /health` for liveness. It returns HTTP 200 with `"status":"ok"` and the current number of SSE subscriptions in `connections`. Use `GET /ready` to decide where to route new subscriptions. It returns HTTP 200 with `{"status":"ready"}` while the listener and live log are ready, and 503 with `{"status":"unavailable"}` when the live log is unavailable or the server is draining. A Redis-backed server starts listening after it can resolve its starting cursor.
