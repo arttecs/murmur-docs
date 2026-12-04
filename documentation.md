@@ -8,6 +8,7 @@
     - [Server-Sent Events](./server-sent-events.md)
     - [Laravel event streams and Murmur](./laravel-event-streams.md)
     - [Murmur and Laravel Reverb](./reverb.md)
+    - [Benchmarks](./benchmarks.md)
 - ## Build with Murmur
     - [Laravel broadcasting](./broadcasting.md)
     - [Private channels and authorization](./private-channels.md)
